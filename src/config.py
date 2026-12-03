@@ -1,0 +1,223 @@
+"""
+Project configuration: paths, model names, the NIFTY 50 universe and
+macro benchmarks.
+
+Every path is relative to the repository root unless FINSENT_DATA_DIR is set.
+Nothing in the codebase should hard-code an absolute path; import from here.
+"""
+from __future__ import annotations
+
+import csv
+import os
+from dataclasses import dataclass, field
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+from typing import Dict, List, Optional
+
+# ── Paths ─────────────────────────────────────────────────────────────────────
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+CONFIG_DIR = ROOT_DIR / "config"
+DATA_DIR = Path(os.getenv("FINSENT_DATA_DIR", ROOT_DIR / "data")).resolve()
+
+REPORTS_DIR = DATA_DIR / "reports"                 # source PDFs: <SYMBOL>/FY<yyyy>_<doctype>.pdf
+EXTRACTED_DIR = DATA_DIR / "extracted"
+TEXT_DIR = EXTRACTED_DIR / "text"
+SECTIONS_DIR = EXTRACTED_DIR / "sections"
+CSV_DIR = EXTRACTED_DIR / "csv"
+FINANCIAL_DIR = DATA_DIR / "financial"
+RECORDS_DIR = FINANCIAL_DIR / "records"
+CACHE_DIR = FINANCIAL_DIR / "cache"
+KNOWLEDGE_DIR = DATA_DIR / "knowledge"
+DB_PATH = KNOWLEDGE_DIR / "knowledge.db"
+CHARTS_DIR = KNOWLEDGE_DIR / "charts"
+PRICES_DIR = DATA_DIR / "prices"                   # <SYMBOL>.csv you export (wins) + yahoo/ cache
+QUARTERLY_DIR = DATA_DIR / "quarterly"
+QUARTERLY_RECORDS_DIR = QUARTERLY_DIR / "records"  # <SYMBOL>_FY<yyyy>Q<n>.json, append-only history
+OUTPUT_DIR = DATA_DIR / "output"
+# Drop folder for one company's quarterly documents: inbox/<SYMBOL>/ (see inbox/README.md)
+INBOX_DIR = Path(os.getenv("FINSENT_INBOX_DIR", ROOT_DIR / "inbox")).resolve()
+AGENT_OUTPUT_DIR = OUTPUT_DIR / "agent_runs"
+REPORTS_OUT_DIR = OUTPUT_DIR / "reports"
+
+UNIVERSE_CSV = CONFIG_DIR / "nifty50.csv"
+MANIFEST_CSV = CONFIG_DIR / "filings_manifest.csv"
+BENCHMARK_DIR = CONFIG_DIR / "benchmarks"
+
+# ── Models (override via environment) ─────────────────────────────────────────
+
+# Defaults checked against the Gemini API on 3 Dec 2026; IDs are retired over
+# time, so override in .env when one stops working (a 404 disables Gemini for the run).
+GEMINI_FAST_MODEL = os.getenv("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite")
+GEMINI_AGENT_MODEL = os.getenv("GEMINI_AGENT_MODEL", "gemini-3.5-flash-lite")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+
+# ── Reporting conventions ─────────────────────────────────────────────────────
+
+CURRENCY = "INR"
+BASE_UNIT = "crores"          # every monetary value in the knowledge base is ₹ crore
+PRIMARY_BASIS = "consolidated"
+DEFAULT_FY_RANGE = (2023, 2026)   # FY2022-23 … FY2025-26 (fiscal years named by end year)
+
+TEMPLATES = ("corporate", "bank", "nbfc", "insurer")
+
+
+# ── Universe ──────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Company:
+    symbol: str
+    name: str
+    reporting_entity: str
+    sector: str
+    template: str
+    peer_group: str
+    kpi_pack: str
+    date_added: str = ""
+    isin: str = ""
+    notes: str = ""
+    aliases: tuple = field(default_factory=tuple)
+
+    @property
+    def display(self) -> str:
+        return f"{self.name} ({self.symbol})"
+
+
+def _aliases(row: Dict[str, str]) -> tuple:
+    names = {row["symbol"], row["company_name"], row["reporting_entity"]}
+    stripped = row["reporting_entity"].replace(" Ltd", "").replace(" Limited", "")
+    names.add(stripped)
+    return tuple(sorted(n.lower() for n in names if n))
+
+
+@lru_cache(maxsize=1)
+def load_universe(path: Optional[Path] = None) -> Dict[str, Company]:
+    """Return {symbol: Company} for every row of config/nifty50.csv."""
+    src = Path(path) if path else UNIVERSE_CSV
+    out: Dict[str, Company] = {}
+    with open(src, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            out[row["symbol"]] = Company(
+                symbol=row["symbol"],
+                name=row["company_name"],
+                reporting_entity=row["reporting_entity"],
+                sector=row["sector"],
+                template=row["template"],
+                peer_group=row["peer_group"],
+                kpi_pack=row["kpi_pack"],
+                date_added=row.get("date_added", ""),
+                isin=row.get("isin", ""),
+                notes=row.get("notes", ""),
+                aliases=_aliases(row),
+            )
+    return out
+
+
+def all_symbols() -> List[str]:
+    return sorted(load_universe())
+
+
+def get_company(symbol: str) -> Optional[Company]:
+    return load_universe().get(symbol)
+
+
+def resolve_company(query: str) -> Optional[Company]:
+    """Resolve a symbol, short name or legal name (case-insensitive) to a Company."""
+    if not query:
+        return None
+    q = query.strip().lower()
+    uni = load_universe()
+    if query.strip().upper() in uni:
+        return uni[query.strip().upper()]
+    for c in uni.values():
+        if q in c.aliases:
+            return c
+    # Prefix / substring match as a last resort (e.g. "tata consultancy")
+    hits = [c for c in uni.values() if any(q in a for a in c.aliases)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def sector_peers(symbol: str) -> List[str]:
+    """Other NIFTY 50 constituents in the same peer group."""
+    uni = load_universe()
+    c = uni.get(symbol)
+    if not c:
+        return []
+    return sorted(s for s, o in uni.items() if o.peer_group == c.peer_group and s != symbol)
+
+
+def template_for(symbol: str) -> str:
+    c = get_company(symbol)
+    return c.template if c else "corporate"
+
+
+def display_name(symbol: str) -> str:
+    c = get_company(symbol)
+    return c.name if c else symbol
+
+
+# ── Benchmarks ────────────────────────────────────────────────────────────────
+
+def _float_or_none(s: str) -> Optional[float]:
+    try:
+        return float(s) if s not in ("", None) else None
+    except ValueError:
+        return None
+
+
+@lru_cache(maxsize=1)
+def load_repo_rate_history() -> List[Dict]:
+    """Rows: {effective_date: date, repo_rate_pct: float|None, source_url: str}."""
+    path = BENCHMARK_DIR / "rbi_repo_rate.csv"
+    if not path.exists():
+        return []
+    rows = []
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            rows.append({
+                "effective_date": date.fromisoformat(r["effective_date"]),
+                "repo_rate_pct": _float_or_none(r["repo_rate_pct"]),
+                "source_url": r.get("source_url", ""),
+            })
+    return sorted(rows, key=lambda r: r["effective_date"])
+
+
+def repo_rate_on(day: date) -> Optional[float]:
+    """Policy repo rate in force on `day`, or None if the series does not cover it."""
+    rate = None
+    for r in load_repo_rate_history():
+        if r["effective_date"] <= day:
+            rate = r["repo_rate_pct"]
+        else:
+            break
+    return rate
+
+
+@lru_cache(maxsize=1)
+def load_nifty_fy_closes() -> Dict[int, Dict]:
+    """{fy_end_year: {date, close, tri_close, source_url}} from the benchmark CSV."""
+    path = BENCHMARK_DIR / "nifty50_fy_returns.csv"
+    if not path.exists():
+        return {}
+    out: Dict[int, Dict] = {}
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            out[int(r["fy_end_year"])] = {
+                "date": r.get("date", ""),
+                "close": _float_or_none(r.get("nifty50_close", "")),
+                "tri_close": _float_or_none(r.get("nifty50_tri_close", "")),
+                "source_url": r.get("source_url", ""),
+            }
+    return out
+
+
+def nifty_fy_return_pct(fy_end: int, total_return: bool = False) -> Optional[float]:
+    """NIFTY 50 return over the fiscal year ending 31 March `fy_end` (price or TRI)."""
+    closes = load_nifty_fy_closes()
+    key = "tri_close" if total_return else "close"
+    a = closes.get(fy_end - 1, {}).get(key)
+    b = closes.get(fy_end, {}).get(key)
+    if a and b:
+        return round((b / a - 1) * 100, 2)
+    return None

@@ -1,0 +1,29 @@
+Consolidated Balance Sheet as at March 31, 2025
+(₹ in crore)
+Particulars Schedule As at 31.03.2025 As at 31.03.2024
+CAPITAL AND LIABILITIES
+Capital 1 1,528 1,520
+Reserves and Surplus 2 4,98,210 4,40,110
+Deposits 3 25,60,400 23,79,800
+Borrowings 4 6,24,300 6,62,150
+Other Liabilities and Provisions 5 1,58,900 1,47,600
+Total 38,43,338 36,31,180
+ASSETS
+Cash and Balances with Reserve Bank of India 6 1,23,400 1,45,200
+Investments 8 8,36,100 7,02,400
+Advances 9 26,19,800 24,84,860
+Fixed Assets 10 13,900 11,400
+Total 38,43,338 36,31,180
+Consolidated Profit and Loss Account for the year ended March 31, 2025
+Particulars Schedule Year ended 31.03.2025 Year ended 31.03.2024
+I. INCOME
+Interest earned 13 3,05,100 2,83,600
+Other income 14 61,400 49,200
+Total 3,66,500 3,32,800
+II. EXPENDITURE
+Interest expended 15 1,66,500 1,54,100
+Operating expenses 16 1,09,700 1,02,300
+Provisions and contingencies 23,200 31,000
+Total 2,99,400 2,87,400
+III. NET PROFIT FOR THE YEAR
+Net profit for the year 67,100 45,400

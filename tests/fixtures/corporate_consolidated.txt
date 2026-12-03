@@ -1,0 +1,45 @@
+Consolidated Balance Sheet as at 31st March, 2025
+(₹ in crore)
+Particulars Note As at 31.03.2025 As at 31.03.2024
+ASSETS
+Cash and cash equivalents 12 8,412 7,250
+Total Assets 1,95,432 1,80,210
+EQUITY AND LIABILITIES
+Equity share capital 15 1,353 1,353
+Other equity 16 1,10,234 98,765
+Non-controlling interests 3,210 2,980
+Total Equity 1,14,797 1,03,098
+Non-current liabilities
+(i) Borrowings 17 22,450 20,100
+Current liabilities
+(i) Borrowings 18 5,320 6,875
+Total Equity and Liabilities 1,95,432 1,80,210
+Consolidated Statement of Profit and Loss for the year ended 31st March, 2025
+Particulars Note 2024-25 2023-24
+Revenue from operations 24 2,45,678 2,10,111
+Other income 25 2,045 1,876
+Total income 2,47,723 2,11,987
+Cost of materials consumed 1,20,450 1,05,300
+Purchases of stock-in-trade 5,600 4,900
+Changes in inventories of finished goods (1,234) 850
+Employee benefits expense 26 18,765 16,540
+Finance costs 27 3,456 3,120
+Depreciation and amortisation expense 28 9,876 8,765
+Profit before exceptional items and tax 30,123 25,432
+Exceptional items (Refer Note 39) (1,500) -
+Profit before tax 28,623 25,432
+Total tax expense 7,156 6,358
+Profit for the year 21,467 19,074
+Profit for the year attributable to:
+Owners of the Company 20,987 18,601
+Non-controlling interests 480 473
+Total comprehensive income for the year 22,001 19,500
+Earnings per equity share (face value ₹10 each)
+Basic (₹) 155.11 137.48
+Diluted (₹) 154.98 137.40
+Consolidated Statement of Cash Flows for the year ended 31st March, 2025
+Net cash flow from operating activities (A) 35,678 30,123
+Purchase of property, plant and equipment (15,432) (12,345)
+Net cash used in investing activities (B) (18,765) (14,321)
+Net cash used in financing activities (C) (12,345) (11,000)
+Cash and cash equivalents at the end of the year 8,412 7,250

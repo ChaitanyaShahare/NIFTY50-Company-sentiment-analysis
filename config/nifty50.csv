@@ -1,0 +1,51 @@
+symbol,company_name,reporting_entity,sector,template,peer_group,kpi_pack,date_added,isin,notes
+ADANIENT,Adani Enterprises,Adani Enterprises Ltd,Metals & Mining,corporate,metals_mining,diversified,2022-09-30,INE423A01024,Diversified incubator; segment mix changes year to year
+ADANIPORTS,Adani Ports & SEZ,Adani Ports and Special Economic Zone Ltd,Services,corporate,transport_logistics,transport,2015-09-28,INE742F01042,
+APOLLOHOSP,Apollo Hospitals,Apollo Hospitals Enterprise Ltd,Healthcare,corporate,hospitals,hospitals,2022-03-31,INE437A01024,
+ASIANPAINT,Asian Paints,Asian Paints Ltd,Consumer Durables,corporate,consumer_discretionary,consumer,2012-04-27,INE021A01026,
+AXISBANK,Axis Bank,Axis Bank Ltd,Financial Services,bank,banks,bank,2009-03-27,INE238A01034,
+BAJAJ-AUTO,Bajaj Auto,Bajaj Auto Ltd,Automobile and Auto Components,corporate,automobiles,auto,2010-10-01,INE917I01010,
+BAJFINANCE,Bajaj Finance,Bajaj Finance Ltd,Financial Services,nbfc,diversified_financials,nbfc,2017-09-29,INE296A01032,
+BAJAJFINSV,Bajaj Finserv,Bajaj Finserv Ltd,Financial Services,nbfc,diversified_financials,nbfc,2018-04-02,INE918I01026,Holding company; consolidated statements include lending and insurance subsidiaries
+BEL,Bharat Electronics,Bharat Electronics Ltd,Capital Goods,corporate,capital_goods,capital_goods,2024-09-30,INE263A01024,
+BHARTIARTL,Bharti Airtel,Bharti Airtel Ltd,Telecommunication,corporate,telecom,telecom,2004-03-01,INE397D01024,No other telecom operator in the index; peer comparison is limited
+BSE,BSE,BSE Ltd,Financial Services,corporate,diversified_financials,capital_markets,2026-09-30,INE118H01025,Exchange operator; reports under the corporate Schedule III format
+CIPLA,Cipla,Cipla Ltd,Healthcare,corporate,pharma,pharma,1998-10-07,INE059A01026,
+COALINDIA,Coal India,Coal India Ltd,Oil Gas & Consumable Fuels,corporate,energy,oil_gas,2011-10-10,INE522F01014,
+DRREDDY,Dr. Reddy's Laboratories,Dr. Reddy's Laboratories Ltd,Healthcare,corporate,pharma,pharma,2010-10-01,INE089A01031,
+EICHERMOT,Eicher Motors,Eicher Motors Ltd,Automobile and Auto Components,corporate,automobiles,auto,2016-04-01,INE066A01021,
+ETERNAL,Eternal,Eternal Ltd,Consumer Services,corporate,consumer_discretionary,consumer,2025-03-28,INE758T01015,Formerly Zomato Ltd (name changed 2025)
+GRASIM,Grasim Industries,Grasim Industries Ltd,Construction Materials,corporate,cement_materials,cement,2018-04-02,INE047A01021,Consolidates UltraTech Cement and financial-services subsidiaries
+HCLTECH,HCLTech,HCL Technologies Ltd,Information Technology,corporate,it_services,it,2002-10-28,INE860A01027,
+HDFCBANK,HDFC Bank,HDFC Bank Ltd,Financial Services,bank,banks,bank,1996-04-22,INE040A01034,Merger with HDFC Ltd effective July 2023; FY2023-24 onward not comparable with earlier years
+HDFCLIFE,HDFC Life,HDFC Life Insurance Company Ltd,Financial Services,insurer,insurance,insurer,2020-07-31,INE795G01014,
+HINDALCO,Hindalco Industries,Hindalco Industries Ltd,Metals & Mining,corporate,metals_mining,metals,1996-04-22,INE038A01020,
+HINDUNILVR,Hindustan Unilever,Hindustan Unilever Ltd,Fast Moving Consumer Goods,corporate,fmcg,fmcg,1996-04-22,INE030A01027,
+ICICIBANK,ICICI Bank,ICICI Bank Ltd,Financial Services,bank,banks,bank,2002-01-25,INE090A01021,
+INDIGO,IndiGo,InterGlobe Aviation Ltd,Services,corporate,transport_logistics,transport,2025-09-30,INE646L01027,Listed name differs from brand name
+INFY,Infosys,Infosys Ltd,Information Technology,corporate,it_services,it,1998-10-07,INE009A01021,
+ITC,ITC,ITC Ltd,Fast Moving Consumer Goods,corporate,fmcg,fmcg,1996-04-22,INE154A01025,Hotels business demerged effective January 2025
+JIOFIN,Jio Financial Services,Jio Financial Services Ltd,Financial Services,nbfc,diversified_financials,nbfc,2025-03-28,INE758E01017,Demerged from Reliance Industries and listed in 2023; history starts FY2023-24
+JSWSTEEL,JSW Steel,JSW Steel Ltd,Metals & Mining,corporate,metals_mining,metals,2018-09-28,INE019A01038,
+KOTAKBANK,Kotak Mahindra Bank,Kotak Mahindra Bank Ltd,Financial Services,bank,banks,bank,2010-04-08,INE237A01036,
+LT,Larsen & Toubro,Larsen & Toubro Ltd,Construction,corporate,capital_goods,capital_goods,2004-12-10,INE018A01030,
+M&M,Mahindra & Mahindra,Mahindra & Mahindra Ltd,Automobile and Auto Components,corporate,automobiles,auto,1996-09-18,INE101A01026,
+MARUTI,Maruti Suzuki,Maruti Suzuki India Ltd,Automobile and Auto Components,corporate,automobiles,auto,2004-03-01,INE585B01010,
+MAXHEALTH,Max Healthcare,Max Healthcare Institute Ltd,Healthcare,corporate,hospitals,hospitals,2025-09-30,INE027H01010,
+NESTLEIND,Nestle India,Nestle India Ltd,Fast Moving Consumer Goods,corporate,fmcg,fmcg,2019-09-27,INE239A01024,Historically reported on a January-December year and later moved to April-March via a transition period; verify each report's period length before comparing years
+NTPC,NTPC,NTPC Ltd,Power,corporate,power_utilities,power,2007-09-24,INE733E01010,
+ONGC,Oil and Natural Gas Corporation,Oil and Natural Gas Corporation Ltd,Oil Gas & Consumable Fuels,corporate,energy,oil_gas,2004-04-12,INE213A01029,
+POWERGRID,Power Grid,Power Grid Corporation of India Ltd,Power,corporate,power_utilities,power,2008-03-14,INE752E01010,
+RELIANCE,Reliance Industries,Reliance Industries Ltd,Oil Gas & Consumable Fuels,corporate,energy,oil_gas,1996-04-22,INE002A01018,Financial-services undertaking demerged into Jio Financial Services in 2023
+SBILIFE,SBI Life Insurance,SBI Life Insurance Company Ltd,Financial Services,insurer,insurance,insurer,2020-09-25,INE123W01016,
+SHRIRAMFIN,Shriram Finance,Shriram Finance Ltd,Financial Services,nbfc,diversified_financials,nbfc,2024-03-28,INE721A01047,
+SBIN,State Bank of India,State Bank of India,Financial Services,bank,banks,bank,1996-04-22,INE062A01020,
+SUNPHARMA,Sun Pharma,Sun Pharmaceutical Industries Ltd,Healthcare,corporate,pharma,pharma,2002-01-17,INE044A01036,
+TCS,Tata Consultancy Services,Tata Consultancy Services Ltd,Information Technology,corporate,it_services,it,2005-02-25,INE467B01029,
+TATACONSUM,Tata Consumer Products,Tata Consumer Products Ltd,Fast Moving Consumer Goods,corporate,fmcg,fmcg,2021-03-31,INE192A01025,
+TMPV,Tata Motors Passenger Vehicles,Tata Motors Passenger Vehicles Ltd,Automobile and Auto Components,corporate,automobiles,auto,1996-04-22,INE155A01022,Listed entity of the former Tata Motors Ltd after the 2025 demerger of the commercial-vehicles business; years before the demerger are not comparable.
+TATASTEEL,Tata Steel,Tata Steel Ltd,Metals & Mining,corporate,metals_mining,metals,1996-04-22,INE081A01020,
+TECHM,Tech Mahindra,Tech Mahindra Ltd,Information Technology,corporate,it_services,it,2014-03-28,INE669C01036,
+TITAN,Titan Company,Titan Company Ltd,Consumer Durables,corporate,consumer_discretionary,consumer,2018-04-02,INE280A01028,
+TRENT,Trent,Trent Ltd,Consumer Services,corporate,consumer_discretionary,consumer,2024-09-30,INE849A01020,
+ULTRACEMCO,UltraTech Cement,UltraTech Cement Ltd,Construction Materials,corporate,cement_materials,cement,2012-09-28,INE481G01011,
