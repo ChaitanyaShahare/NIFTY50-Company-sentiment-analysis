@@ -155,6 +155,8 @@ def offline_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "PRICES_DIR", prices)
     monkeypatch.setattr(config, "QUARTERLY_DIR", tmp_path / "quarterly")
     monkeypatch.setattr(config, "QUARTERLY_RECORDS_DIR", tmp_path / "quarterly" / "records")
+    monkeypatch.setattr(config, "QUARTERLY_XBRL_DIR", tmp_path / "quarterly" / "xbrl")
+    monkeypatch.setattr(config, "QUARTERLY_FINANCIALS_DIR", tmp_path / "quarterly" / "financials")
     span = (date(2024, 6, 1), date(2026, 10, 15))
     for sym, drift in [("TCS", 0.15), (px.INDEX, 0.02)] + [(s, -0.03) for s in config.sector_peers("TCS")]:
         px.write_series(prices / f"{sym}.csv", _series(*span, 100.0, drift))
@@ -203,3 +205,101 @@ def test_share_price_section_builds(offline_dirs):
     flow = gpr.pg_share_price(config.get_company("TCS"), rows)
     assert len(flow) > 5
     assert gpr.pg_share_price(config.get_company("TCS"), []) == []
+
+
+# ── Sentiment step (Phase 2: one command for all companies) ──────────────────
+
+def _file(reports, name, text):
+    p = reports / "TCS" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+RELEASE_GOOD = ("Revenue grew strongly in the quarter, with record deal wins and improved margins. " * 6)
+RELEASE_SOFT = ("Revenue declined in the quarter as clients delayed spending and margins were lower. " * 6)
+
+
+def test_run_scores_filed_documents_once_and_picks_up_new_ones(offline_dirs, fixture_text):
+    reports = offline_dirs / "reports"
+    _file(reports, "FY2027Q1_press_release.txt", RELEASE_SOFT)
+    _file(reports, "FY2027Q2_press_release.txt", RELEASE_GOOD)
+    _file(reports, "FY2027Q2_earnings_call.txt", fixture_text("transcript_it_layout.txt"))
+    kw = dict(companies=["TCS"], fetch=False, use_llm=False, db_path=offline_dirs / "none.db", verbose=False,
+              today=date(2026, 12, 3), sentiment=True, use_finbert=False, reports_dir=reports)
+
+    first = runner.run_quarterly(target=Period(2027, 2), **kw)
+    assert first.sentiment.analysed == {"TCS": ["FY2027Q1", "FY2027Q2"]}
+    q2 = store.load_record("TCS", Period(2027, 2))
+    assert q2["complete"] and q2["price"]           # the price part is built alongside
+    tone = q2["quarterly"]["tone"]
+    assert tone["previous_net_tone"] is not None and tone["change_qoq"] > 0
+    assert q2["quarterly"]["transcript"]["qa_found"]
+
+    # A second run adds nothing
+    again = runner.run_quarterly(target=Period(2027, 2), **kw)
+    assert again.sentiment.n_analysed == 0 and again.n_added == 0
+    assert again.sentiment.current == {"TCS": ["FY2027Q1", "FY2027Q2"]}
+
+    # A newly downloaded older quarter is analysed on the next run; the quarter after it is re-linked,
+    # and its share-price explanation is rebuilt with the tone as evidence
+    _file(reports, "FY2026Q4_press_release.txt", RELEASE_GOOD)
+    third = runner.run_quarterly(target=Period(2027, 2), **kw)
+    assert third.sentiment.analysed == {"TCS": ["FY2026Q4"]}
+    # FY2027Q1 now has a previous quarter: its tone fell, so its flags change and its explanation is rebuilt
+    assert third.added == {"TCS": ["FY2026Q4", "FY2027Q1"]}
+    q1 = store.load_record("TCS", Period(2027, 1))["quarterly"]
+    q4 = store.load_record("TCS", Period(2026, 4))["quarterly"]["tone"]
+    assert q1["tone"]["previous_net_tone"] == q4["net_tone"] and q1["tone"]["change_qoq"] < 0
+    assert "tone_drop" in [f["flag"] for f in q1["flags"]]
+    assert any(e["kind"] == "signal" for e in store.load_record("TCS", Period(2027, 1))["move"]["evidence"])
+
+    # An extra document for a quarter already analysed makes it current again after one run
+    _file(reports, "FY2027Q1_investor_presentation.txt", RELEASE_SOFT)
+    fourth = runner.run_quarterly(target=Period(2027, 2), **kw)
+    assert fourth.sentiment.analysed == {"TCS": ["FY2027Q1"]}
+    assert runner.run_quarterly(target=Period(2027, 2), **kw).sentiment.n_analysed == 0
+
+
+def test_sentiment_state():
+    from src.quarterly.sentiment_step import state
+    from pathlib import Path
+    docs = {"press_release": [Path("FY2027Q2_press_release.pdf")]}
+    assert state(None, {}) == "none"
+    assert state(None, docs) == "new"
+    assert state({"documents": [{"file": "FY2027Q2_press_release.pdf"}]}, docs) == "current"
+    assert state({"documents": [{"file": "FY2027Q2_earnings_call.pdf"}]}, docs) == "changed"
+
+
+def test_runner_without_sentiment_leaves_documents_alone(offline_dirs):
+    _file(offline_dirs / "reports", "FY2027Q2_press_release.txt", RELEASE_GOOD)
+    res = runner.run_quarterly(target=Period(2027, 2), companies=["TCS"], fetch=False, use_llm=False,
+                               db_path=offline_dirs / "none.db", verbose=False, today=date(2026, 12, 3),
+                               reports_dir=offline_dirs / "reports")
+    assert res.sentiment is None
+    assert not store.load_record("TCS", Period(2027, 2)).get("quarterly")
+
+
+def test_failed_gemini_call_is_retried_next_run():
+    from src.quarterly.sentiment_step import state
+    from pathlib import Path
+    docs = {"press_release": [Path("FY2027Q1_press_release.pdf")]}
+    block = {"documents": [{"file": "FY2027Q1_press_release.pdf"}], "llm_errors": ["figures: 503 UNAVAILABLE"]}
+    assert state(block, docs) == "retry"
+    assert state(dict(block, llm_errors=[]), docs) == "current"
+
+
+def test_analyse_records_gemini_failures(monkeypatch):
+    from pathlib import Path
+    from src.quarterly import sentiment as sm
+
+    def overloaded(*a, **k):
+        raise RuntimeError("503 UNAVAILABLE: high demand")
+    monkeypatch.setattr(sm, "gemini", overloaded)
+    text = "Revenue grew strongly in the quarter with record deal wins. " * 20
+    block = sm.analyse("TCS", Period(2027, 1), {"press_release": [Path("x.txt")], "quarterly_results": [Path("y.txt")]},
+                       lambda p: [text], use_llm=True, use_finbert=False)
+    assert len(block["llm_errors"]) == 2 and block["llm_errors"][0].startswith("topics")
+    offline = sm.analyse("TCS", Period(2027, 1), {"press_release": [Path("x.txt")]}, lambda p: [text],
+                         use_llm=False, use_finbert=False)
+    assert offline["llm_errors"] == []

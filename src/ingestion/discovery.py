@@ -25,7 +25,9 @@ from ..common.fiscal import Period, period_from_filename
 
 ANNUAL_DOC_TYPES = ("annual_report", "brsr", "results")
 QUARTERLY_DOC_TYPES = ("earnings_call", "press_release", "investor_presentation", "quarterly_results")
-DOC_TYPES = ANNUAL_DOC_TYPES + QUARTERLY_DOC_TYPES
+# Machine-readable quarterly results (NSE XBRL); stored under data/quarterly/xbrl/, not read as text
+DATA_DOC_TYPES = ("results_xbrl",)
+DOC_TYPES = ANNUAL_DOC_TYPES + QUARTERLY_DOC_TYPES + DATA_DOC_TYPES
 
 # Annual companions published separately from the annual report
 _COMPANION_RE = re.compile(r"brsr|results|sustainab", re.I)

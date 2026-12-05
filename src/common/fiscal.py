@@ -194,6 +194,10 @@ def prev_quarter(p: Period) -> Period:
     return Period(p.fy_end - 1, 4) if p.quarter == 1 else Period(p.fy_end, p.quarter - 1)
 
 
+def next_quarter(p: Period) -> Period:
+    return Period(p.fy_end + 1, 1) if p.quarter == 4 else Period(p.fy_end, p.quarter + 1)
+
+
 def same_quarter_last_year(p: Period) -> Period:
     return Period(p.fy_end - 1, p.quarter)
 

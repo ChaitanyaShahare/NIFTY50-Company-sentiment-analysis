@@ -43,7 +43,7 @@ def main(argv=None) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"Could not load the official list ({exc}). Download {NSE_URL} in a browser and pass --file.")
         return 2
-    ours = config.load_universe()
+    ours = config.load_universe(include_extra=False)      # companies_extra.csv is not the index
     missing = sorted(set(official) - set(ours))
     extra = sorted(set(ours) - set(official))
     isin_diff = [(s, ours[s].isin, official[s].get("ISIN Code", "").strip())

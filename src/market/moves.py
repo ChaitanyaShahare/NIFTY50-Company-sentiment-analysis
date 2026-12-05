@@ -149,16 +149,34 @@ def build_evidence(company: str, period: Period, price: Dict, bench: Dict,
         for t in _annual_results(conn, company, period.fy_end - 1):
             ev.append(("results", t))
     q = quarterly or {}
-    if q.get("results"):
-        r = q["results"]
-        ev.append(("results", f"Quarterly results {period.label}: revenue {_fmt(r.get('revenue_yoy_pct'))} YoY, "
+    r = q.get("results")
+    if not r:       # no documents analysed for the quarter: the XBRL results alone, when on file
+        from ..quarterly.financials import results_block
+        r = results_block(company, period)
+    if r:
+        src = " (XBRL filing)" if r.get("source") == "xbrl" else " (read from the results documents)"
+        # A bank's consolidated total income includes its insurance arm's premiums and investment gains:
+        # net interest income is the meaningful top line
+        top = ("net interest income", r.get("net_interest_income_yoy_pct")) \
+            if r.get("net_interest_income_yoy_pct") is not None else ("revenue", r.get("revenue_yoy_pct"))
+        ev.append(("results", f"Quarterly results {period.label}{src}: {top[0]} {_fmt(top[1])} YoY, "
                               f"PAT {_fmt(r.get('net_income_yoy_pct'))} YoY."))
+        core = (r.get("comparable") or {}).get("core_profit") or {}
+        if core.get("label") and core.get("label") != "profit before tax":
+            g = _fmt(core["yoy_pct"]) if core.get("yoy_pct") is not None else (core.get("yoy_note") or "n/a")
+            ev.append(("results", f"{core['label'].capitalize()} {g} YoY{src}."))
     if q.get("tone"):
         t = q["tone"]
         ev.append(("tone", f"Management tone {period.label}: net tone {t.get('net_tone', 0):+.2f} "
                            f"(change vs previous quarter {'n/a' if t.get('change_qoq') is None else format(t['change_qoq'], '+.2f')})."))
     for topic in (q.get("topics") or [])[:4]:
         ev.append(("tone", f"{topic.get('topic')}: score {topic.get('score')} — {redact_names(topic.get('reason', ''), use_spacy=False)}"))
+    rank = q.get("peer_rank")
+    if rank:
+        ev.append(("signal", f"Tone rank {period.label}: {rank['rank']} of {rank['of']} pilot companies "
+                             f"(median net tone {rank['median_tone']:+.2f})."))
+    for f in q.get("flags") or []:
+        ev.append(("signal", f"Signal — {f['label']}: {redact_names(f.get('detail', ''), use_spacy=False)}"))
     return [{"id": f"E{i}", "kind": k, "text": t} for i, (k, t) in enumerate(ev, 1)]
 
 
@@ -183,7 +201,7 @@ def rule_explanation(driver: str, price: Dict, bench: Dict, evidence: List[Dict]
         tail += (f" {'Others' if sector_days else 'Some of the largest moves'} came on days the market "
                  f"and sector were quiet "
                  f"({', '.join(e['id'] for e in stock_days)}), pointing to company news.")
-    results = [e for e in evidence if e["kind"] in ("results", "tone")]
+    results = [e for e in evidence if e["kind"] in ("results", "tone", "signal")]
     why = (" The filings data available for this quarter: " + "; ".join(e["id"] for e in results) + "."
            if results else " The data available does not explain the company-specific part of the move.")
     word = "outperformed" if driver == "stock_up" else "underperformed"

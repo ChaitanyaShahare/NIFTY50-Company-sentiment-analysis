@@ -10,9 +10,10 @@ written by scripts/run/run_company_sentiment.py.  Pages:
 3. earnings call: remarks vs management answers vs analyst questions, with
    the most positive and negative sentences;
 4. topics: score, reason and supporting quote per topic;
-5. results and share price: key figures with YoY / QoQ, and how the share
+5. peers: the quarter's tone for every company analysed, with gaps, growth and signals;
+6. results and share price: key figures with YoY / QoQ, and how the share
    moved in the quarter;
-6. documents analysed and method.
+7. documents analysed and method.
 
     python reports/generate_sentiment_pdf.py --company TCS --quarter FY2027Q2
 """
@@ -188,6 +189,47 @@ def pg_headline(company, period: Period, q: Dict, hist: List[Dict]) -> list:
         s.append(P("Summary", "h3"))
         s.append(P(_clean(q["summary"]), "body"))
         s.append(P("Summary from Gemini, based only on the documents listed at the end of this report.", "small"))
+    if "flags" in q:                    # computed by src/quarterly/flags.py
+        s += signals_box(q)
+    signals = [] if "flags" in q else _legacy_signals(q, t)
+    if signals:
+        s.append(P("Signals worth a closer look", "h3"))
+        for x in signals:
+            s.append(P("• " + x, "bodyl"))
+    img = ch_sources(q)
+    if img:
+        s.append(img)
+    img = ch_history(hist)
+    if img:
+        s.append(img)
+        s.append(P("Bars: uncertainty words per 1,000 words (right axis).", "cap"))
+    return s
+
+
+def signals_box(q: Dict) -> list:
+    """The flags and peer rank stored in the block, each flag with its evidence."""
+    out = [P("Signals", "h3")]
+    rank = q.get("peer_rank")
+    if rank:
+        out.append(P(f"Tone rank this quarter: {rank['rank']} of {rank['of']} pilot companies "
+                     f"(median net tone {_tone(rank['median_tone'])}).", "body"))
+    flags = q.get("flags") or []
+    if not flags:
+        out.append(P("No signal crossed its threshold this quarter.", "body"))
+    for f in flags:
+        color = RED if f.get("severity") == "high" else AMBER
+        out.append(Pm(f'<font color="{color}"><b>{escape(f["label"])}</b></font> — {escape(_clean(f["detail"]))}',
+                      "bodyl"))
+        for e in [e for e in f.get("evidence") or [] if e.get("kind") in ("quote", "reason")][:2]:
+            src = f" ({escape(e['file'])})" if e.get("file") else ""
+            out.append(Pm(f"“{escape(_clean(e['text']))}”{src}", "quote"))
+    out.append(P("Signals are rules on the scores above, with thresholds set on the pilot companies' spread; "
+                 "each is a prompt to read the quotes, not a conclusion.", "small"))
+    return out
+
+
+def _legacy_signals(q: Dict, t: Dict) -> List[str]:
+    """Signals for a block stored before flags were computed."""
     signals = []
     if t.get("release_minus_call") is not None and abs(t["release_minus_call"]) >= 0.25:
         signals.append(f"The press release and presentation were {'more' if t['release_minus_call'] > 0 else 'less'} "
@@ -202,18 +244,7 @@ def pg_headline(company, period: Period, q: Dict, hist: List[Dict]) -> list:
                        f"after tax changed {_pct(yoy)} year on year.")
     if t.get("change_qoq") is not None and abs(t["change_qoq"]) >= 0.3:
         signals.append(f"Tone moved by {_tone(t['change_qoq'])} from last quarter, a large shift.")
-    if signals:
-        s.append(P("Signals worth a closer look", "h3"))
-        for x in signals:
-            s.append(P("• " + x, "bodyl"))
-    img = ch_sources(q)
-    if img:
-        s.append(img)
-    img = ch_history(hist)
-    if img:
-        s.append(img)
-        s.append(P("Bars: uncertainty words per 1,000 words (right axis).", "cap"))
-    return s
+    return signals
 
 
 def _quotes(title: str, items: List[str], color: str) -> list:
@@ -285,6 +316,61 @@ def pg_topics(q: Dict) -> list:
     return s
 
 
+def ch_peers(rows: List[Dict], symbol: str):
+    """Net tone of every company that quarter, the company highlighted."""
+    if len(rows) < 2:
+        return None
+    rows = list(reversed(rows))                       # most positive at the top
+    fig, ax = plt.subplots(figsize=(7.2, 0.28 * len(rows) + 0.8))
+    cols = [g.BLUE if r["company"] == symbol else "#CBD5E1" for r in rows]
+    ax.barh([r["company"] for r in rows], [r["net_tone"] for r in rows], color=cols, height=0.6)
+    for i, r in enumerate(rows):
+        if r.get("n_flags"):
+            ax.annotate(f"{r['n_flags']} signal{'s' if r['n_flags'] > 1 else ''}", (r["net_tone"], i),
+                        textcoords="offset points", xytext=(4, -3), fontsize=6.5, color=RED)
+    med = sorted(r["net_tone"] for r in rows)[len(rows) // 2] if len(rows) % 2 else         sum(sorted(r["net_tone"] for r in rows)[len(rows) // 2 - 1:len(rows) // 2 + 1]) / 2
+    ax.axvline(med, color=MUTED, lw=0.8, ls="--")
+    ax.text(med, len(rows) - 0.4, f" median {med:+.2f}", fontsize=6.5, color=MUTED)
+    ax.set_xlim(min(0, min(r["net_tone"] for r in rows) - 0.05), 1)
+    ax.set_xlabel("Net tone (−1 to +1)")
+    ax.grid(axis="x", color="#E2E8F0", lw=0.5)
+    ax.set_title("Management tone this quarter, companies analysed", loc="left", fontweight="bold")
+    fig.tight_layout()
+    return _img(fig)
+
+
+def pg_peers(company, period: Period) -> list:
+    """How the quarter's tone compares with the other companies analysed for the same quarter."""
+    from src.quarterly import views
+    rows = views.peers(period)
+    if len(rows) < 2:
+        return []
+    s = _head(f"Peers in {period.label}")
+    img = ch_peers(rows, company.symbol)
+    if img:
+        s.append(img)
+    t = [[P(h, "th") for h in ("Rank", "Company", "Net tone", "Change", "Release − call", "Answers − remarks",
+                               "Core profit YoY", "Signals")]]
+    me = None
+    for i, r in enumerate(rows, 1):
+        if r["company"] == company.symbol:
+            me = i
+        t.append([P(r.get("peer_rank") or i, "td"), P(r["company"], "tdl"), P(_tone(r["net_tone"]), "td"),
+                  P(_tone(r.get("change_qoq")), "td"), P(_tone(r.get("release_minus_call")), "td"),
+                  P(_tone(r.get("answers_minus_remarks")), "td"), P(_pct(r.get("core_profit_yoy_pct")), "td"),
+                  P(", ".join(f.replace("_", " ") for f in r.get("flags") or []) or "—", "tdt")])
+    grid = _grid(t, [12 * mm, 24 * mm, 16 * mm, 16 * mm, 20 * mm, 22 * mm, 22 * mm, CW - 132 * mm])
+    if me:
+        from reportlab.platypus import TableStyle
+        grid.setStyle(TableStyle([("BACKGROUND", (0, me), (-1, me), colors.HexColor("#DBEAFE"))]))
+    s.append(grid)
+    s.append(P("The comparison group is every company analysed for this quarter (the pilot companies, from "
+               "different sectors), not a sector peer group. Tone gaps use the call, so a company without a call "
+               "shows —. Core profit growth is comparable growth from the XBRL filing; signals are explained on "
+               "each company's own report.", "small"))
+    return s
+
+
 def pg_results_and_price(company, period: Period, q: Dict, rec: Dict) -> list:
     r = q.get("results")
     mv = rec.get("move") or {}
@@ -297,15 +383,25 @@ def pg_results_and_price(company, period: Period, q: Dict, rec: Dict) -> list:
         fields = [("revenue", "Revenue"), ("profit_before_tax", "Profit before tax"), ("net_income", "Profit after tax")]
         if company.template == "bank":
             fields.insert(1, ("net_interest_income", "Net interest income"))
+        if company.template == "insurer" and cur.get("gross_premium") is not None:
+            fields = [("gross_premium", "Gross premium"), ("net_premium", "Net premium"),
+                      ("revenue", "Total income (policyholders' account)")] + fields[1:]
         if cur.get("revenue_net_of_excise") is not None:
             fields.insert(1, ("revenue_net_of_excise", "Revenue net of excise duty"))
         rows = [[P(h, "th") for h in ("", period.label, "Same quarter last year", "Previous quarter", "YoY", "QoQ")]]
         for k, lbl in fields:
             rows.append([P(lbl, "tdl"), P(_cr(cur.get(k)), "td"), P(_cr(ly.get(k)), "td"), P(_cr(pq.get(k)), "td"),
                          P(_pct(r.get(f"{k}_yoy_pct")), "td"), P(_pct(r.get(f"{k}_qoq_pct")), "td")])
-        if company.template == "bank":
-            for k, lbl in (("gross_npa_pct", "Gross NPA %"), ("net_npa_pct", "Net NPA %")):
-                f = lambda v: "—" if v is None else f"{float(v):.2f}%"  # noqa: E731
+        ratio_rows = {"bank": (("gross_npa_pct", "Gross NPA %"), ("net_npa_pct", "Net NPA %"),
+                               ("cet1_pct", "CET1 ratio %")),
+                      "insurer": (("solvency_ratio", "Solvency ratio (x)"),
+                                  ("persistency_13m_pct", "13th-month persistency %"))}.get(company.template, ())
+        if ratio_rows:
+            for k, lbl in ratio_rows:
+                if all(c.get(k) is None for c in (cur, ly, pq)):
+                    continue
+                f = lambda v, k=k: "—" if v is None else (f"{float(v):.2f}" if k == "solvency_ratio"  # noqa: E731
+                                                          else f"{float(v):.2f}%")
                 rows.append([P(lbl, "tdl"), P(f(cur.get(k)), "td"), P(f(ly.get(k)), "td"), P(f(pq.get(k)), "td"),
                              P("", "td"), P("", "td")])
         s.append(_grid(rows, [38 * mm, 28 * mm, 30 * mm, 28 * mm, 23 * mm, CW - 147 * mm]))
@@ -317,12 +413,46 @@ def pg_results_and_price(company, period: Period, q: Dict, rec: Dict) -> list:
         if cs.get("revenue_growth_yoy_pct") is not None:
             s.append(P(f"The company's own headline: revenue {_pct(cs['revenue_growth_yoy_pct'])} YoY"
                        + (f" — “{_clean(cs.get('quote'))[:220]}”" if cs.get("quote") else "") + ".", "bodyl"))
-        s.append(P(f"{(r.get('basis') or 'consolidated').capitalize()} figures read by Gemini from the results "
-                   f"filing (printed in {r.get('unit_in_filing') or 'n/a'}), converted to ₹ crore. Check against the "
-                   "filing before relying on them.", "small"))
+        if r.get("source") == "xbrl":
+            f = r.get("files") or {}
+            missing = [n for n, key in (("same quarter last year", "same_quarter_last_year"),
+                                        ("previous quarter", "previous_quarter")) if not f.get(key)]
+            s.append(P(f"{(r.get('basis') or 'consolidated').capitalize()} figures from the XBRL results filed with "
+                       f"NSE ({f.get('this_quarter') or 'file on record'}), in ₹ crore; comparatives from the "
+                       "filings for those quarters"
+                       + (f" (none on file for the {' and '.join(missing)})" if missing else "") + "."
+                       + (" Asset-quality and capital ratios are the bank's standalone figures."
+                          if company.template == "bank" else ""), "small"))
+            gaps = r.get("gemini_check") or []
+            names = {"revenue": "revenue", "net_income": "profit after tax"}
+            if gaps:
+                s.append(Pm(f'<font color="{RED}"><b>Check:</b> ' + escape(
+                    "; ".join(f"Gemini read {names.get(g['field'], g['field'])} from the documents as "
+                              f"{_cr(g['gemini'])}, {g['gap_pct']:.1f}% away from the XBRL figure of {_cr(g['xbrl'])}"
+                              for g in gaps) + ". The XBRL figure is used.") + "</font>", "bodyl"))
+            elif any(v is not None for v in (r.get("gemini_figures") or {}).values()):
+                s.append(P("Gemini's reading of the results filing agrees with XBRL within 1%.", "small"))
+        else:
+            s.append(P(f"{(r.get('basis') or 'consolidated').capitalize()} figures read by Gemini from the "
+                       f"{r.get('read_from') or 'results filing'}"
+                       + (", as no readable results filing is on file," if (r.get("read_from") or "").startswith("press")
+                          else "")
+                       + f" (printed in {r.get('unit_in_filing') or 'n/a'}), converted to ₹ crore; no XBRL filing "
+                       "is on file for this quarter. Check against the filing before relying on them.", "small"))
+        if r.get("check"):
+            s.append(Pm(f'<font color="{RED}"><b>Check:</b> {escape(r["check"])}</font>', "bodyl"))
+        comp = r.get("comparable") or {}
+        if comp:
+            parts = []
+            for k in ("top_line", "core_profit"):
+                c = comp.get(k) or {}
+                if c.get("label"):
+                    g_ = _pct(c["yoy_pct"]) if c.get("yoy_pct") is not None else (c.get("yoy_note") or "n/a")
+                    parts.append(f"{c['label']} {g_} year on year")
+            s.append(P("Comparable growth (used by the signals): " + "; ".join(parts) + ".", "bodyl"))
         t = q["tone"]["net_tone"]
         yoy = r.get("net_income_yoy_pct")
-        if t is not None and yoy is not None and ((t >= 0.15 and yoy <= -10) or (t <= -0.15 and yoy >= 10)):
+        if "flags" not in q and t is not None and yoy is not None and ((t >= 0.15 and yoy <= -10) or (t <= -0.15 and yoy >= 10)):
             s.append(P(f"Tone and profit growth point in different directions this quarter (tone {_tone(t)}, "
                        f"PAT {_pct(yoy)} YoY).", "bodyl"))
     if pr.get("return_pct") is not None:
@@ -436,7 +566,7 @@ def build_sentiment_pdf(symbol: str, period: Period, out_path: Optional[Path] = 
     story: list = [NextPageTemplate("body"), PageBreak()]
     first = True
     for sec in (pg_headline(company, period, q, _history(symbol, period)), pg_call(q), pg_topics(q),
-                pg_results_and_price(company, period, q, rec), pg_method(q)):
+                pg_peers(company, period), pg_results_and_price(company, period, q, rec), pg_method(q)):
         if not sec:
             continue
         if not first:

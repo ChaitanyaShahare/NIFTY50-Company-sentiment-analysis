@@ -8,19 +8,27 @@ Steps:
 
 1. **Target quarter**: the latest fiscal quarter that has ended (override with
    `target`).  The report window is the 8 quarters ending there.
-2. **What is on file**: every company-quarter already stored in
+2. **Sentiment** (when `sentiment=True`): documents filed under
+   data/reports/<SYMBOL>/ for quarters in the window are scored unless the
+   stored analysis already covers exactly those files (src/quarterly/sentiment_step.py).
+   A quarter analysed this way also has its share-price explanation rebuilt,
+   since the tone and results are part of its evidence.  Then the flags and
+   peer ranks are recomputed for the window (src/quarterly/flags.py); a quarter
+   whose flags changed has its explanation rebuilt too.
+3. **What is on file**: every company-quarter already stored in
    data/quarterly/records/ is kept as it is.  Only missing quarters (and
    quarters stored before the quarter was complete) are built, unless
    `refresh=True`.
-3. **Prices**: one Yahoo Finance download covers the missing range for the
+4. **Prices**: one Yahoo Finance download covers the missing range for the
    companies, their NIFTY 50 sector peers and the NIFTY 50 index; your own
    exports in data/prices/ take priority.
-4. **Explanations**: evidence and rule-based classification for each new
+5. **Explanations**: evidence and rule-based classification for each new
    quarter, then one Gemini call per company for the wording (cached).
-5. **Save and load**: new records are written, then every record is loaded
+6. **Save and load**: new records are written, then every record is loaded
    into the knowledge base table `quarterly_price_moves`.
-6. **Reports**: the caller (scripts/run/run_quarterly.py) writes one PDF per
-   company into data/output/reports/<target>/ and refreshes .../latest/.
+7. **Reports**: the caller (scripts/run/run_quarterly.py) writes one PDF per
+   company into data/output/reports/<target>/ and refreshes .../latest/, plus
+   a sentiment PDF for each company-quarter analysed in this run.
 """
 from __future__ import annotations
 
@@ -72,6 +80,8 @@ class RunResult:
     added: Dict[str, List[str]] = field(default_factory=dict)       # company -> periods added
     kept: Dict[str, List[str]] = field(default_factory=dict)        # company -> periods already on file
     price_status: Dict[str, str] = field(default_factory=dict)
+    sentiment: Optional["SentimentResult"] = None                      # set when the sentiment step ran
+    flags_updated: Dict[str, List[str]] = field(default_factory=dict)  # flags or peer rank changed
     notes: List[str] = field(default_factory=list)
 
     @property
@@ -96,7 +106,9 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
                   n_quarters: int = WINDOW, refresh: bool = False, refresh_latest: bool = False,
                   fetch: bool = True,
                   use_llm: bool = True, today: Optional[date] = None,
-                  db_path: Optional[Path] = None, verbose: bool = True) -> RunResult:
+                  db_path: Optional[Path] = None, verbose: bool = True,
+                  sentiment: bool = False, refresh_sentiment: bool = False, use_finbert: bool = True,
+                  reports_dir: Optional[Path] = None) -> RunResult:
     today = today or date.today()
     target = target or latest_ended_quarter(today)
     if quarter_dates(target.fy_end, target.quarter)[1] >= today:
@@ -112,11 +124,31 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
         res.notes.append(f"Results for {target.label} are due by {results_deadline(target):%d %b %Y}; "
                          "rerun with --refresh-latest after that to add them to the explanations.")
 
-    # 1. What is missing
+    # 1. Sentiment for quarters with new or changed documents
+    rebuild: Dict[str, set] = {}
+    if sentiment:
+        from .sentiment_step import run_sentiment
+        res.sentiment = run_sentiment(companies, periods, refresh=refresh_sentiment, use_llm=use_llm,
+                                      use_finbert=use_finbert, reports_dir=reports_dir, say=say)
+        res.notes.extend(res.sentiment.notes)
+        rebuild = {c: set(v) for c, v in res.sentiment.analysed.items()}
+        for c, v in res.sentiment.figures_updated.items():    # the figures are part of the price evidence
+            rebuild.setdefault(c, set()).update(v)
+        # Flags and peer ranks, recomputed from the stored blocks (no model calls)
+        from .flags import update_flags
+        res.flags_updated = update_flags(companies, periods)
+        n_f = sum(len(v) for v in res.flags_updated.values())
+        if n_f:
+            say(f"  Signals: flags or peer rank changed for {n_f} company-quarter(s).")
+        for c, v in res.flags_updated.items():              # flags are cited in the price evidence
+            rebuild.setdefault(c, set()).update(v)
+
+    # 2. What is missing
     todo: Dict[str, List[Period]] = {}
     for c in companies:
         on_file = set(store.periods_on_file(c))
         redo = {p.key for p in periods} if refresh else ({target.key} if refresh_latest else set())
+        redo |= rebuild.get(c, set())
         missing = [p for p in periods if p.key in redo or p.key not in on_file]
         res.kept[c] = [p.key for p in periods if p.key in on_file and p.key not in redo]
         if missing:
@@ -127,7 +159,7 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
         say(f"  To build: {sum(len(v) for v in todo.values())} company-quarters for {len(todo)} companies "
             f"({sum(len(v) for v in res.kept.values())} already on file)")
 
-        # 2. Prices for the companies, their sector peers and the index
+        # 3. Prices for the companies, their sector peers and the index
         uni = config.load_universe()
         peers = {c: [s for s in config.sector_peers(c) if s in uni] for c in todo}
         symbols = sorted(set(todo) | {s for v in peers.values() for s in v} | {px.INDEX})
@@ -149,7 +181,7 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
         if db_file.exists():
             conn = sqlite3.connect(db_file)
 
-        # 3. Evidence, classification, explanations, records
+        # 4. Evidence, classification, explanations, records
         for c, missing in todo.items():
             if not series[c][0]:
                 res.notes.append(f"{c}: no price data; skipped")
@@ -194,7 +226,7 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
         if conn:
             conn.close()
 
-    # 4. Load all records into the knowledge base
+    # 5. Load all records into the knowledge base
     db_file = Path(db_path) if db_path else config.DB_PATH
     if db_file.exists():
         with sqlite3.connect(db_file) as conn:
@@ -205,7 +237,8 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
                          "the quarterly records.")
     store.log_run({"run_at": datetime.now().isoformat(timespec="seconds"), "target": target.key,
                    "window": f"{periods[0].key}-{periods[-1].key}", "companies": len(companies),
-                   "added": res.n_added, "refresh": int(refresh)})
+                   "added": res.n_added, "refresh": int(refresh),
+                   "sentiment_analysed": res.sentiment.n_analysed if res.sentiment else ""})
     for n in res.notes:
         say(f"  Note: {n}")
     return res

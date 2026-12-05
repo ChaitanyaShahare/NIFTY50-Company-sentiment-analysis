@@ -4,8 +4,9 @@ Quarterly record store.
 One JSON file per company-quarter: data/quarterly/records/<SYMBOL>_FY2027Q2.json.
 Files are the durable history: the quarterly runner only adds files for
 quarters that are missing (or explicitly refreshed), and the knowledge base
-loads every file into the `quarterly_price_moves` table on each build, so
-rebuilding the database never loses earlier quarters.
+loads every file into the `quarterly_price_moves` table on each build (and the
+XBRL figures into `quarterly_financials`), so rebuilding the database never
+loses earlier quarters.
 """
 from __future__ import annotations
 
@@ -170,6 +171,15 @@ def load_into_db(conn: sqlite3.Connection, records_dir: Optional[Path] = None) -
         _load_sentiment(conn, r)
         n += 1
     conn.commit()
+    # Figures read from the XBRL files (data/quarterly/financials/) go to quarterly_financials
+    from .financials import load_into_db as _load_financials
+    _load_financials(conn)
+    # Flags and peer ranks stored in the quarterly blocks go to quarterly_flags
+    from .flags import load_into_db as _load_flags
+    from .views import load_into_db as _load_tone
+    recs = all_records(records_dir)
+    _load_flags(conn, recs)
+    _load_tone(conn, recs)              # one summary row per company-quarter, for the agent and dashboard
     return n
 
 

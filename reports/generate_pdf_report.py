@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import report_data as rd  # noqa: E402
 from report_data import config, fv, fy_label, kind_of, num  # noqa: E402
 
-from src.common.fiscal import fy_short  # noqa: E402
+from src.common.fiscal import fy_short, parse_period_key  # noqa: E402
 from src.common.redact import redact_names  # noqa: E402
 from src.common.units import format_axis_crore  # noqa: E402
 
@@ -881,6 +881,125 @@ def pg_share_price(company, moves: List[dict]) -> list:
     return s
 
 
+# ── Quarterly tone ────────────────────────────────────────────────────────────
+
+def _tone_s(v) -> str:
+    return "—" if v is None else f"{v:+.2f}"
+
+
+def ch_quarterly_tone(rows: List[dict], name: str) -> Optional[Image]:
+    """Net tone per quarter (line, left axis) against comparable top-line and core-profit growth YoY (bars)."""
+    if not any(r.get("net_tone") is not None for r in rows):
+        return None
+    labels = [_qshort(r["period"]) for r in rows]
+    x = list(range(len(rows)))
+    fig, a1 = plt.subplots(figsize=(7.2, 3.0))
+    a2 = a1.twinx()
+    w = 0.36
+    for i, (key, lbl, col) in enumerate((("top_line_yoy_pct", "Top line YoY %", "#94A3B8"),
+                                          ("core_profit_yoy_pct", "Core profit YoY %", TEAL))):
+        vals = [r.get(key) for r in rows]
+        a2.bar([k + (i - 0.5) * w for k in x], [v if v is not None else 0 for v in vals], width=w, color=col,
+               alpha=0.55, label=lbl, zorder=1)
+    a2.axhline(0, color="#CBD5E1", lw=0.6)
+    a2.set_ylabel("Growth YoY %")
+    tone = [r.get("net_tone") for r in rows]
+    pts = [(k, t) for k, t in zip(x, tone) if t is not None]
+    a1.plot([k for k, _ in pts], [t for _, t in pts], marker="o", ms=4, lw=2, color=BLUE, label="Net tone", zorder=3)
+    for k, r in zip(x, rows):
+        if r.get("n_flags"):
+            a1.annotate(str(r["n_flags"]), (k, r["net_tone"]), textcoords="offset points", xytext=(0, 7),
+                        ha="center", fontsize=6.5, color=RED, fontweight="bold")
+    a1.set_zorder(a2.get_zorder() + 1)
+    a1.patch.set_visible(False)
+    a1.set_ylim(-1, 1)
+    a1.set_ylabel("Net tone (−1 to +1)")
+    a1.set_xticks(x)
+    a1.set_xticklabels(labels)
+    a1.grid(axis="y", color=RULE, lw=0.5)
+    h1, l1 = a1.get_legend_handles_labels()
+    h2, l2 = a2.get_legend_handles_labels()
+    a1.legend(h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=6.5, frameon=False,
+              ncol=3)
+    a1.set_title(f"{name}: management tone vs comparable growth", loc="left", fontweight="bold")
+    fig.tight_layout()
+    return _img(fig)
+
+
+def pg_quarterly_tone(company, as_of=None) -> list:
+    """Last 8 quarters of tone against comparable growth, the signals, and the latest quarter's topics."""
+    from src.quarterly import store as qstore
+    from src.quarterly import views
+    rows = views.history(company.symbol, as_of)
+    if not any(r.get("net_tone") is not None for r in rows):
+        return []
+    latest = max((r for r in rows if r.get("net_tone") is not None), key=lambda r: r["period"])
+    s = _head(f"Quarterly tone: {_qshort(rows[0]['period'])} to {_qshort(rows[-1]['period'])}")
+    rank = (f"{latest['peer_rank']} of {latest['peer_group_size']}" if latest.get("peer_rank") else "—")
+    s.append(_kpi_row([
+        (f"Net tone, {_qshort(latest['period'])}", _tone_s(latest["net_tone"]), latest["net_tone"] >= 0),
+        ("Change vs previous quarter", _tone_s(latest.get("change_qoq")),
+         None if latest.get("change_qoq") is None else latest["change_qoq"] >= 0),
+        ("Tone rank among pilot companies", rank, None),
+        ("Signals in the window", str(sum(r.get("n_flags") or 0 for r in rows)), None),
+    ]))
+    s.append(Spacer(1, 4))
+    img = ch_quarterly_tone(rows, company.symbol)
+    if img:
+        s.append(img)
+        s.append(P("Line: combined net tone of the call, press release and results text. Bars: comparable growth "
+                   "year on year (see the table). Red numbers: signals that quarter.", "cap"))
+    top_lbl = next((r["top_line_label"] for r in reversed(rows) if r.get("top_line_label")), "top line")
+    core_lbl = next((r["core_profit_label"] for r in reversed(rows) if r.get("core_profit_label")), "core profit")
+    hdr = ("Quarter", "Net tone", "Change", "Rank", f"{top_lbl.capitalize()} YoY", "Core profit YoY",
+           "Share price", "Signals")
+    t = [[P(h, "th") for h in hdr]]
+    for r in rows:
+        t.append([P(r["label"], "tdl"),
+                  Pm(f'<font color="{GREEN if (r.get("net_tone") or 0) >= 0.5 else AMBER if r.get("net_tone") is not None and r["net_tone"] < 0.35 else BODY}">'
+                     f'{_tone_s(r.get("net_tone"))}</font>', "td"),
+                  P(_tone_s(r.get("change_qoq")), "td"),
+                  P(f"{r['peer_rank']}/{r['peer_group_size']}" if r.get("peer_rank") else "—", "td"),
+                  P(_pct(r.get("top_line_yoy_pct")), "td"), P(_pct(r.get("core_profit_yoy_pct")), "td"),
+                  P(_pct(r.get("return_pct")), "td"),
+                  P(", ".join(f.replace("_", " ") for f in r.get("flags") or []) or "—", "tdt")])
+    s.append(_grid(t, [24 * mm, 15 * mm, 14 * mm, 12 * mm, 24 * mm, 20 * mm, 17 * mm, CW - 126 * mm]))
+    s.append(P(f"Core profit = {core_lbl}. Growth from the XBRL results filed with NSE; beyond ±100% it is shown as "
+               "— (a low base or one-off). Rank: 1 = most positive tone among the pilot companies analysed that "
+               "quarter. Quarters without documents have growth but no tone.", "small"))
+
+    flags = []
+    for r in reversed(rows):
+        rec = qstore.load_record(company.symbol, parse_period_key(r["period"])) or {}
+        for f in (rec.get("quarterly") or {}).get("flags") or []:
+            flags.append((r["label"], f))
+    if flags:
+        s.append(P("Signals", "h3"))
+        for label, f in flags:
+            col = RED if f.get("severity") == "high" else AMBER
+            quote = next((e for e in f.get("evidence") or [] if e.get("kind") in ("quote", "reason")), None)
+            s.append(Pm(f'<b>{escape(label)}</b> · <font color="{col}"><b>{escape(f["label"])}</b></font> — '
+                        f'{escape(_clean(f.get("detail") or ""))}'
+                        + (f' <i>“{escape(_clean(quote["text"]))[:220]}”</i>' if quote else ""), "bodyl"))
+    rec = qstore.load_record(company.symbol, parse_period_key(latest["period"])) or {}
+    topics = (rec.get("quarterly") or {}).get("topics") or []
+    if topics:
+        s.append(P(f"Topics in {latest['label']}", "h3"))
+        tt = [[P(h, "th") for h in ("Topic", "Score", "Reason")]]
+        for tp in topics:
+            sc = tp.get("score")
+            tt.append([P(tp.get("topic") or "", "tdl"),
+                       Pm(f'<font color="{GREEN if (sc or 0) > 0 else RED if (sc or 0) < 0 else MUTED}">'
+                          f'{"—" if sc is None else f"{sc:+d}" if sc else "0"}</font>', "td"),
+                       P(_clean(tp.get("reason") or ""), "tdt")])
+        s.append(_grid(tt, [34 * mm, 14 * mm, CW - 48 * mm]))
+        s.append(P("Topic scores (−2 to +2) by Gemini from the quarter's documents; the sentiment report for the "
+                   "quarter has the supporting quotes.", "small"))
+    s.append(P("Tone is measured with FinBERT and phrase rules for Indian results commentary; signals are rules "
+               "with thresholds set on the pilot companies. Analysis only; not investment advice.", "small"))
+    return s
+
+
 def rd_driver_text(driver) -> str:
     from src.market.moves import DRIVER_TEXT
     return DRIVER_TEXT.get(driver or "no_data", str(driver))
@@ -987,6 +1106,7 @@ def build_company_pdf(symbol: str, fin_all: dict, triggers: dict, out_path: Path
         pg_overview(company, years, co_data, trigs),
         pg_summary(company, years, co_data, trigs, trend_co),
         pg_share_price(company, moves),
+        pg_quarterly_tone(company, as_of),
         pg_financials(company, years, co_data, trig_set) if years else [],
         pg_kpis(company, years),
         pg_segments(company, years, seg_all),

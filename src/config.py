@@ -35,6 +35,8 @@ CHARTS_DIR = KNOWLEDGE_DIR / "charts"
 PRICES_DIR = DATA_DIR / "prices"                   # <SYMBOL>.csv you export (wins) + yahoo/ cache
 QUARTERLY_DIR = DATA_DIR / "quarterly"
 QUARTERLY_RECORDS_DIR = QUARTERLY_DIR / "records"  # <SYMBOL>_FY<yyyy>Q<n>.json, append-only history
+QUARTERLY_XBRL_DIR = QUARTERLY_DIR / "xbrl"        # <SYMBOL>/FY<yyyy>Q<n>_results_xbrl_<basis>.xml (NSE filings)
+QUARTERLY_FINANCIALS_DIR = QUARTERLY_DIR / "financials"  # <SYMBOL>_FY<yyyy>Q<n>.json, figures read from XBRL
 OUTPUT_DIR = DATA_DIR / "output"
 # Drop folder for one company's quarterly documents: inbox/<SYMBOL>/ (see inbox/README.md)
 INBOX_DIR = Path(os.getenv("FINSENT_INBOX_DIR", ROOT_DIR / "inbox")).resolve()
@@ -42,6 +44,9 @@ AGENT_OUTPUT_DIR = OUTPUT_DIR / "agent_runs"
 REPORTS_OUT_DIR = OUTPUT_DIR / "reports"
 
 UNIVERSE_CSV = CONFIG_DIR / "nifty50.csv"
+# Any other listed Indian company you want to analyse: same columns as nifty50.csv (see the README,
+# "Analysing a company outside the NIFTY 50").  Merged into the universe; NIFTY 50 rows win on a clash.
+EXTRA_COMPANIES_CSV = CONFIG_DIR / "companies_extra.csv"
 MANIFEST_CSV = CONFIG_DIR / "filings_manifest.csv"
 BENCHMARK_DIR = CONFIG_DIR / "benchmarks"
 
@@ -78,6 +83,7 @@ class Company:
     isin: str = ""
     notes: str = ""
     aliases: tuple = field(default_factory=tuple)
+    in_nifty50: bool = True          # False for a company added in config/companies_extra.csv
 
     @property
     def display(self) -> str:
@@ -91,13 +97,13 @@ def _aliases(row: Dict[str, str]) -> tuple:
     return tuple(sorted(n.lower() for n in names if n))
 
 
-@lru_cache(maxsize=1)
-def load_universe(path: Optional[Path] = None) -> Dict[str, Company]:
-    """Return {symbol: Company} for every row of config/nifty50.csv."""
-    src = Path(path) if path else UNIVERSE_CSV
+def _read_companies(src: Path, in_nifty50: bool) -> Dict[str, Company]:
     out: Dict[str, Company] = {}
     with open(src, newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
+            if not (row.get("symbol") or "").strip():
+                continue
+            row = {k: (v or "").strip() for k, v in row.items() if k}
             out[row["symbol"]] = Company(
                 symbol=row["symbol"],
                 name=row["company_name"],
@@ -110,8 +116,28 @@ def load_universe(path: Optional[Path] = None) -> Dict[str, Company]:
                 isin=row.get("isin", ""),
                 notes=row.get("notes", ""),
                 aliases=_aliases(row),
+                in_nifty50=in_nifty50,
             )
     return out
+
+
+@lru_cache(maxsize=4)
+def load_universe(path: Optional[Path] = None, include_extra: bool = True) -> Dict[str, Company]:
+    """{symbol: Company} for every row of config/nifty50.csv, plus (unless `include_extra` is False or an
+    explicit `path` is given) the companies in config/companies_extra.csv."""
+    out = _read_companies(Path(path) if path else UNIVERSE_CSV, in_nifty50=True)
+    if include_extra and not path and EXTRA_COMPANIES_CSV.exists():
+        for sym, c in _read_companies(EXTRA_COMPANIES_CSV, in_nifty50=False).items():
+            if c.template not in TEMPLATES:
+                raise ValueError(f"{EXTRA_COMPANIES_CSV.name}: {sym} has template {c.template!r}; "
+                                 f"use one of {', '.join(TEMPLATES)}")
+            out.setdefault(sym, c)
+    return out
+
+
+def nifty50_symbols() -> List[str]:
+    """The index constituents only (config/nifty50.csv), without added companies."""
+    return sorted(load_universe(include_extra=False))
 
 
 def all_symbols() -> List[str]:
@@ -139,7 +165,7 @@ def resolve_company(query: str) -> Optional[Company]:
 
 
 def sector_peers(symbol: str) -> List[str]:
-    """Other NIFTY 50 constituents in the same peer group."""
+    """Other configured companies in the same peer group (NIFTY 50 and any added ones)."""
     uni = load_universe()
     c = uni.get(symbol)
     if not c:

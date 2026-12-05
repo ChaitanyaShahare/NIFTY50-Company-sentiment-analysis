@@ -80,7 +80,8 @@ def main(argv=None) -> int:
 
     company = config.resolve_company(args.company)
     if not company:
-        ap.error(f"{args.company!r} is not a NIFTY 50 constituent in config/nifty50.csv")
+        ap.error(f"{args.company!r} is not configured. Add a row for it to config/companies_extra.csv "
+                 "(same columns as config/nifty50.csv); see the README, 'Analysing a company outside the NIFTY 50'.")
     sym = company.symbol
 
     if args.init:
@@ -150,12 +151,22 @@ def _process(sym, period, part, args) -> int:
           + " ...", flush=True)
     block = sentiment.analyse(sym, period, docs, ib.read_pages, use_llm=not args.no_llm,
                               use_finbert=not args.fast, previous=sentiment.previous_block(sym, period))
+    # Key figures from the XBRL files when on file (same as the quarterly run), then the signals
+    from src.quarterly import financials, flags
+    from src.quarterly.runner import default_companies, window
+    from src.quarterly.sentiment_step import _with_comparatives, apply_figures
+    financials.build_all([sym], _with_comparatives([period]))
+    apply_figures(sym, period, block)
     store.save_quarterly_block(sym, period, block)
+    flags.update_flags(sorted(set(default_companies()) | {sym}), window(period))
+    block = store.load_record(sym, period)["quarterly"]
     t = block["tone"]
     print(f"  Combined tone {t['net_tone'] if t['net_tone'] is not None else 'n/a'} "
           f"({t['coverage']} coverage)"
           + (f", {t['change_qoq']:+.2f} vs previous quarter" if t.get("change_qoq") is not None else "")
-          + f"; topics: {len(block['topics'])}; key figures: {'yes' if block['results'] else 'no'}")
+          + f"; topics: {len(block['topics'])}; key figures: "
+          + ("XBRL" if (block.get("results") or {}).get("source") == "xbrl" else "yes" if block["results"] else "no")
+          + f"; signals: {', '.join(f['label'] for f in block.get('flags') or []) or 'none'}")
 
     if not args.no_prices:
         from src.quarterly.runner import run_quarterly

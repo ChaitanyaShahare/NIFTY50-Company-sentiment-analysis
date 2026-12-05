@@ -231,3 +231,135 @@ TCS,2026,4,earnings_call,,,,not_found,tcs.com refuses command-line downloads; sa
 TCS,2026,4,press_release,,,,not_found,tcs.com refuses command-line downloads; save the file into inbox/TCS/ by hand
 TCS,2026,4,investor_presentation,,,,not_found,tcs.com refuses command-line downloads; save the file into inbox/TCS/ by hand
 TCS,2026,4,quarterly_results,,,,not_found,tcs.com refuses command-line downloads; save the file into inbox/TCS/ by hand
+BAJFINANCE,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/NBFC_INDAS_118072_1365160_29012025074915.xml,consolidated,,,NSE financial results XBRL
+BAJFINANCE,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1428677_30042025123348_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BAJFINANCE,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1492810_24072025074528_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BAJFINANCE,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1570585_10112025100247_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BAJFINANCE,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1617485_03022026071306_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BAJFINANCE,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1661603_29042026104724_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BAJFINANCE,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1705543_30072026070233_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BAJFINANCE,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1742040_19102026075918_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_118975_1373825_06022025101955.xml,consolidated,,,NSE financial results XBRL
+BHARTIARTL,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1437761_13052025081737_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1503396_05082025081439_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1564143_03112025073247_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1619556_05022026074814_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1666751_13052026094558_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1707993_04082026082135_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+BHARTIARTL,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1754085_05112026073328_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_117525_1359016_23012025122721.xml,consolidated,,,NSE financial results XBRL
+HDFCBANK,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_117524_1359008_23012025122553.xml,standalone,,,NSE financial results XBRL
+HDFCBANK,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1420333_19042025104215_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1421434_21042025050837_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1487995_19072025065149_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1487993_19072025064645_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1553886_18102025082322_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1553885_18102025082238_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1603568_17012026092624_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1603567_17012026092616_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1654391_18042026073048_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1654389_18042026072836_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1696123_18072026040126_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1696125_18072026040136_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1740913_17102026054812_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+HDFCBANK,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1740912_17102026054806_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL
+ITC,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_118941_1373614_06022025072019.xml,consolidated,,,NSE financial results XBRL
+ITC,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1447370_22052025061857_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+ITC,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1500378_01082025054432_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+ITC,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1561750_30102025060703_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+ITC,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1613558_29012026065214_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+ITC,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1670766_21052026063229_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+ITC,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1706108_31072026052353_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+ITC,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751357_02112026065559_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_118260_1367030_31012025015554.xml,consolidated,,,NSE financial results XBRL
+LT,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1434675_09052025014028_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1497092_29072025074331_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1560629_29102025075509_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1612263_28012026075512_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1663820_05052026073236_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1703294_28072026061959_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+LT,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1747229_27102026081332_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_117297_1348248_16012025081520.xml,consolidated,,,NSE financial results XBRL
+RELIANCE,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1425445_25042025095716_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1487275_18072025081722_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1552809_17102025073643_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1602862_16012026073821_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1658776_24042026105714_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1695741_17072026075004_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750537_30102026093254_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SBILIFE,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/LI_117335_1350070_17012025064617.xml,standalone,,,NSE financial results XBRL; insurers file standalone only
+SBILIFE,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1424277_24042025082603_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SBILIFE,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1492604_24072025061244_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SBILIFE,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1556527_24102025062455_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SBILIFE,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1613391_29012026061203_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SBILIFE,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1657299_22042026060213_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SBILIFE,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1700867_24072026045312_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SBILIFE,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_LI_1747186_27102026072642_WEB.xml,standalone,,,NSE integrated filing (financials) XBRL; insurers file standalone only
+SUNPHARMA,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_118371_1367891_31012025073304.xml,consolidated,,,NSE financial results XBRL
+SUNPHARMA,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1447743_22052025080124_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SUNPHARMA,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1499462_31072025064338_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SUNPHARMA,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1566095_05112025070548_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SUNPHARMA,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1615658_31012026050621_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SUNPHARMA,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1671527_22052026063920_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SUNPHARMA,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1706221_31072026062408_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+SUNPHARMA,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750394_30102026073426_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_117788_1362364_27012025071559.xml,consolidated,,,NSE financial results XBRL
+TATASTEEL,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1438021_13052025111029_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1498436_30072025072028_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1572729_12112025073451_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1620658_06022026080314_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1668010_15052026080236_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1705622_30072026075610_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TATASTEEL,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1755442_07112026053333_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2025,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_117182_1341298_09012025093940.xml,consolidated,,,NSE financial results XBRL
+TCS,2025,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1412101_11042025074137_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2026,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1480382_10072025064011_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2026,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1543879_09102025115624_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2026,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1599094_12012026064316_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2026,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1648408_09042026114218_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2027,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1690004_09072026063620_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+TCS,2027,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1734607_08102026100810_WEB.xml,consolidated,,,NSE integrated filing (financials) XBRL
+RELIANCE,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_101209_1030568_19012024071754.xml,consolidated,,,NSE financial results XBRL
+RELIANCE,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_104634_1106038_22042024074704.xml,consolidated,,,NSE financial results XBRL
+RELIANCE,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_109172_1196014_19072024073145.xml,consolidated,,,NSE financial results XBRL
+RELIANCE,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_112771_1269085_14102024073244.xml,consolidated,,,NSE financial results XBRL
+TCS,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_101016_1017393_11012024083939.xml,consolidated,,,NSE financial results XBRL
+TCS,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_104549_1090527_12042024090154.xml,consolidated,,,NSE financial results XBRL
+TCS,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_108962_1181103_11072024081006.xml,consolidated,,,NSE financial results XBRL
+TCS,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_112733_1265368_10102024065944.xml,consolidated,,,NSE financial results XBRL
+HDFCBANK,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_101079_1023183_16012024051248.xml,consolidated,,,NSE financial results XBRL
+HDFCBANK,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_101078_1023175_16012024051131.xml,standalone,,,NSE financial results XBRL
+HDFCBANK,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_104624_1105245_21042024035835.xml,consolidated,,,NSE financial results XBRL
+HDFCBANK,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_104623_1105106_21042024122701.xml,standalone,,,NSE financial results XBRL
+HDFCBANK,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_109235_1198409_21072024124854.xml,consolidated,,,NSE financial results XBRL
+HDFCBANK,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_109234_1198406_21072024124658.xml,standalone,,,NSE financial results XBRL
+HDFCBANK,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_112946_1281172_20102024121424.xml,consolidated,,,NSE financial results XBRL
+HDFCBANK,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/BANKING_112945_1281169_20102024121301.xml,standalone,,,NSE financial results XBRL
+BAJFINANCE,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/NBFC_INDAS_101681_1038301_29012024081744.xml,consolidated,,,NSE financial results XBRL
+BAJFINANCE,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/NBFC_INDAS_104721_1108498_25042024091449.xml,consolidated,,,NSE financial results XBRL
+BAJFINANCE,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/NBFC_INDAS_109334_1200554_23072024075544.xml,consolidated,,,NSE financial results XBRL
+BAJFINANCE,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/NBFC_INDAS_113040_1285336_22102024074237.xml,consolidated,,,NSE financial results XBRL
+SBILIFE,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/LI_109396_1259472_04102024084423.xml,standalone,,,NSE financial results XBRL; insurers file standalone only
+SBILIFE,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/LI_113135_1286488_23102024074956.xml,standalone,,,NSE financial results XBRL; insurers file standalone only
+ITC,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_101669_1038159_29012024070334.xml,consolidated,,,NSE financial results XBRL
+ITC,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_106840_1135573_23052024050307.xml,consolidated,,,NSE financial results XBRL
+ITC,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_110059_1209187_01082024043050.xml,consolidated,,,NSE financial results XBRL
+ITC,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_113242_1287604_24102024073505.xml,consolidated,,,NSE financial results XBRL
+LT,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_101842_1040026_31012024025506.xml,consolidated,,,NSE financial results XBRL
+LT,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_105517_1118914_09052024035346.xml,consolidated,,,NSE financial results XBRL
+LT,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_109440_1202069_25072024014459.xml,consolidated,,,NSE financial results XBRL
+LT,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_114071_1295139_31102024022725.xml,consolidated,,,NSE financial results XBRL
+SUNPHARMA,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_101911_1040699_31012024063739.xml,consolidated,,,NSE financial results XBRL
+SUNPHARMA,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_106751_1134499_22052024082414.xml,consolidated,,,NSE financial results XBRL
+SUNPHARMA,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_110223_1210926_02082024062300.xml,consolidated,,,NSE financial results XBRL
+SUNPHARMA,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_113712_1291536_28102024081314.xml,consolidated,,,NSE financial results XBRL
+BHARTIARTL,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_102380_1045209_05022024082053.xml,consolidated,,,NSE financial results XBRL
+BHARTIARTL,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_105899_1124342_14052024095730.xml,consolidated,,,NSE financial results XBRL
+BHARTIARTL,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_110417_1213293_05082024090212.xml,consolidated,,,NSE financial results XBRL
+BHARTIARTL,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_113728_1291666_28102024102934.xml,consolidated,,,NSE financial results XBRL
+TATASTEEL,2024,3,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_101474_1035439_24012024084854.xml,consolidated,,,NSE financial results XBRL
+TATASTEEL,2024,4,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_107998_1145825_29052024081027.xml,consolidated,,,NSE financial results XBRL
+TATASTEEL,2025,1,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_110001_1208485_31072024081041.xml,consolidated,,,NSE financial results XBRL
+TATASTEEL,2025,2,results_xbrl,https://nsearchives.nseindia.in/corporate/xbrl/INDAS_114281_1299108_06112024065731.xml,consolidated,,,NSE financial results XBRL
+SBILIFE,2024,3,results_xbrl,,standalone,,not_found,NSE insurer XBRL starts with the quarter ended June 2024
+SBILIFE,2024,4,results_xbrl,,standalone,,not_found,NSE insurer XBRL starts with the quarter ended June 2024

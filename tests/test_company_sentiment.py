@@ -1,4 +1,5 @@
 """Drop-folder intake, transcript parsing, quarterly sentiment, storage and the sentiment PDF (offline)."""
+import json
 import sqlite3
 from pathlib import Path
 
@@ -204,8 +205,25 @@ def test_llm_figures_growth(monkeypatch):
     reply = ('{"basis": "consolidated", "this_quarter": {"revenue": 110, "net_income": 20}, '
              '"same_quarter_last_year": {"revenue": 100, "net_income": 25}, "previous_quarter": {"revenue": 105}}')
     monkeypatch.setattr(sm, "gemini", lambda *a, **k: reply)
-    f = sm.llm_figures("TCS", Period(2027, 2), "results text")
+    f = sm.llm_figures("TCS", Period(2027, 2), "Consolidated results table ... " * 30)
     assert f["revenue_yoy_pct"] == 10.0 and f["net_income_yoy_pct"] == -20.0 and f["revenue_qoq_pct"] == 4.8
+    assert f["read_from"] == "results filing"
+
+
+def test_llm_figures_fall_back_to_press_release(monkeypatch):
+    seen = {}
+
+    def fake(prompt, **k):
+        seen["prompt"] = prompt
+        return '{"this_quarter": {"revenue": 110}, "same_quarter_last_year": {"revenue": 100}}'
+    monkeypatch.setattr(sm, "gemini", fake)
+    release = "Media release: consolidated revenue of ₹110 crore ... " * 20
+    # A scanned results filing extracts to a few characters; Reliance files none at all
+    for results in ("\x0c \x0c ", ""):
+        f = sm.llm_figures("RELIANCE", Period(2027, 2), results, release_text=release)
+        assert f["read_from"] == "press release and presentation" and f["revenue_yoy_pct"] == 10.0
+        assert "RESULTS FILING:\nMedia release" in seen["prompt"]
+    assert sm.llm_figures("RELIANCE", Period(2027, 2), "", release_text="") is None
 
 
 def test_consolidated_statement_goes_first():
@@ -220,13 +238,13 @@ def test_bank_nii_and_excise_adjustment(monkeypatch):
             ' "same_quarter_last_year": {"revenue": 120, "interest_earned": 87, "interest_expended": 47},'
             ' "previous_quarter": {}}')
     monkeypatch.setattr(sm, "gemini", lambda *a, **k: bank)
-    f = sm.llm_figures("HDFCBANK", Period(2027, 2), "results")
+    f = sm.llm_figures("HDFCBANK", Period(2027, 2), "Bank results table ... " * 30)
     assert f["this_quarter"]["net_interest_income"] == 45 and f["net_interest_income_yoy_pct"] == 12.5
     itc = ('{"basis": "consolidated", "this_quarter": {"revenue": 30578.4, "excise_duty": 10309.77},'
            ' "same_quarter_last_year": {"revenue": 21255.86, "excise_duty": 1754.23}, "previous_quarter": {},'
            ' "company_stated": {"revenue_growth_yoy_pct": 19, "quote": "Revenue up 19% YoY"}}')
     monkeypatch.setattr(sm, "gemini", lambda *a, **k: itc)
-    f = sm.llm_figures("ITC", Period(2027, 2), "results", release_text="press release")
+    f = sm.llm_figures("ITC", Period(2027, 2), "Results table ... " * 30, release_text="press release")
     assert f["revenue_yoy_pct"] == 43.9 and f["revenue_net_of_excise_yoy_pct"] == 3.9
     assert f["excise_change_note"] and f["company_stated"]["revenue_growth_yoy_pct"] == 19
 
@@ -330,3 +348,97 @@ def test_new_topic_packs():
         sym = c if isinstance(c, str) else c.symbol
         assert len(sm.topics_for(sym)) == 6
     assert all(len(v) == 6 for v in sm.TOPIC_PACKS.values())
+
+
+def test_generic_management_label_transcript():
+    """Every company answer labelled "Management:" (SBI Life); the same word heads the attendee roster."""
+    parsed = parse_transcript(_fixture("transcript_generic_management.txt"))
+    assert parsed["structured"] and parsed["qa_found"] and parsed["analysts"] == 2
+    parts = part_texts(parsed)
+    assert "Individual rated premium grew 14%" in parts["remarks"]
+    assert "individual margins improved strongly" in parts["qa_management"]
+    assert "Recent cohorts show better persistency" in parts["qa_management"]
+    assert "individual margins improved" not in parts["qa_analyst"]
+    assert "Managing Director" not in parts.get("remarks", "")      # the roster is not speech
+
+
+def test_scale_check_flags_unit_slips():
+    prev = {"this_quarter": {"revenue": 127000}}
+    assert sm._scale_check({"this_quarter": {"revenue": 4628}}, prev).startswith("Revenue of ₹4,628 crore")
+    assert sm._scale_check({"this_quarter": {"revenue": 131000}}, prev) is None
+    assert sm._scale_check({"this_quarter": {"revenue": 131000}}, None) is None
+    assert sm._scale_check({"this_quarter": {"revenue": None}}, prev) is None
+
+
+@pytest.mark.parametrize("unit, printed, crore", [("₹ in lakh", 3024532, 30245.32), ("₹ bn", 462.8, 46280.0),
+                                                  ("(₹ crore)", "1,26,927.27", 126927.27), ("Rs. million", 2000, 200.0),
+                                                  (None, 500, 500.0)])
+def test_llm_figures_converted_to_crore_in_code(monkeypatch, unit, printed, crore):
+    reply = {"unit_in_filing": unit, "this_quarter": {"revenue": printed}, "same_quarter_last_year": {}}
+    monkeypatch.setattr(sm, "gemini", lambda *a, **k: json.dumps(reply))
+    f = sm.llm_figures("SBILIFE", Period(2027, 1), "Results table ... " * 30)
+    assert f["this_quarter"]["revenue"] == pytest.approx(crore)
+
+
+def test_header_layout_transcript():
+    """Name – role alone on a line (Airtel); moderator as "Name – Moderator"; intro spelt differently."""
+    parsed = parse_transcript(_fixture("transcript_header_layout.txt"))
+    assert parsed["structured"] and parsed["qa_found"]
+    assert parsed["analysts"] == 2 and parsed["management_speakers"] == 2
+    parts = part_texts(parsed)
+    assert "margins improved by 40 basis points" in parts["remarks"]
+    assert "Africa, now about 30% of revenue" in parts["remarks"]        # a wrapped line is not a speaker
+    assert "how much of the increase came from plan changes" in parts["qa_analyst"]
+    assert "fixed wireless push" in parts["qa_analyst"]
+    assert "sustained headroom for ARPU growth" in parts["qa_management"]
+    assert "interactive Q&A session" not in " ".join(parts.values())      # the moderator is left out
+
+
+def test_operator_and_roster_transcript():
+    """"Operator" alone on a line, analysts as "Name, Firm" from the participants list (Tata Steel)."""
+    parsed = parse_transcript(_fixture("transcript_operator_roster.txt"))
+    assert parsed["structured"] and parsed["qa_found"]
+    assert parsed["analysts"] == 2 and parsed["management_speakers"] == 2
+    parts = part_texts(parsed)
+    assert parts["remarks"].startswith("Thank you. Deliveries grew 16%")    # the job title after the colon is dropped
+    assert "increase iron ore sales" in parts["qa_analyst"]
+    assert "European spreads remain under pressure" in parts["qa_management"]
+    assert "CEO & MD" not in parts["qa_management"]
+
+
+def test_tagged_layout_transcript():
+    """Timed presenter headings and "Questioner (...)" / "Company Speaker (...)" tags, no moderator (Reliance)."""
+    parsed = parse_transcript(_fixture("transcript_tagged_layout.txt"))
+    assert parsed["structured"] and parsed["qa_found"]
+    assert parsed["analysts"] == 2
+    parts = part_texts(parsed)
+    assert "EBITDA up 18%" in parts["remarks"] and "Subscriber growth" in parts["remarks"]
+    assert "crude sourcing mix" in parts["qa_analyst"]
+    assert "throughput recovered fully" in parts["qa_management"]
+    assert "Q&A Session 00:30:10" not in " ".join(parts.values())        # the agenda is not speech
+
+
+def test_moderator_quirks():
+    # The welcome mentions the Q&A to come (Bajaj Finance): Q&A starts only after management has spoken
+    welcome = ("Moderator: Good day. I now invite Mr. Arun Kale for his opening remarks, post which we will open "
+               "the floor for the Q&A session.\n"
+               "Arun Kale: Thank you. Assets under management grew 24% and credit costs eased.\n"
+               "Moderator: We will now begin the question-and-answer session. First question is from Ravi Menon "
+               "from Alpha Securities.\n"
+               "Ravi Menon: Why did stage 2 assets rise?\n"
+               "Arun Kale: Mostly one product line, which we have since tightened.\n")
+    parts = part_texts(parse_transcript(welcome))
+    assert "Assets under management grew 24%" in parts["remarks"]
+    assert "stage 2" in parts["qa_analyst"]
+    # "Moderator" without a colon (Sun Pharma) still introduces the analyst
+    no_colon = welcome.replace("Moderator: We will now", "Moderator We will now")
+    parts = part_texts(parse_transcript(no_colon))
+    assert "stage 2" in parts["qa_analyst"] and "stage 2" not in parts.get("qa_management", "")
+
+
+def test_same_person_rules():
+    from src.ingestion.transcript_parser import _same_person
+    assert _same_person("Piyush Chaudhry", "Piyush Choudhary")        # spelling slip in the introduction
+    assert _same_person("Mr. Kejriwal", "Ashish Kejriwal")
+    assert _same_person("T V Narendran", "T. V. Narendran")
+    assert not _same_person("Rajeev Jain", "Sandeep Jain")             # same surname, different people

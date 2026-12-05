@@ -305,7 +305,8 @@ def build_knowledge_base(records_dir: Path = RECORDS_DIR, db_path: Path = DB_PAT
 
     if verbose:
         for table in ("companies", "financials", "standalone", "events", "india_signals",
-                      "operational_kpis", "nlp_data", "quarterly_price_moves"):
+                      "operational_kpis", "nlp_data", "quarterly_price_moves", "quarterly_financials", "quarterly_flags",
+                      "quarterly_tone"):
             (n,) = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
             print(f"  {table:<17} {n} rows")
         print(f"\nKnowledge base saved to: {db_path}\n")

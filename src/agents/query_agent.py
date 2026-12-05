@@ -262,6 +262,135 @@ def search_large_changes(metric: str = "net_income_yoy_pct", min_abs_pct: float 
     return [_decode(dict(r)) for r in rows] or [{"message": f"No company-years with |{metric}| >= {min_abs_pct}"}]
 
 
+# ── Quarterly sentiment ───────────────────────────────────────────────────────
+
+def _period(period):
+    """'Q2 FY27', 'FY2027Q2', 'Q2 FY2026-27' → period key; None → None."""
+    if period in (None, ""):
+        return None
+    from ..common.fiscal import parse_period
+    p = parse_period(str(period))
+    return p.key if p and p.quarter else None
+
+
+def _group_symbols(sector: Optional[str]) -> Optional[List[str]]:
+    """Symbols for a sector filter: a company (its NIFTY 50 peer group), a peer group ("banks"), a sector
+    name ("Information Technology") or a statement template ("bank", "insurer")."""
+    if not sector:
+        return None
+    uni = config.load_universe()
+    key = sector.strip().lower().replace(" ", "_")
+    c = config.resolve_company(sector)
+    if c:
+        return [s for s, o in uni.items() if o.peer_group == c.peer_group]
+    for test in (lambda o: o.peer_group == key, lambda o: o.peer_group.rstrip("s") == key.rstrip("s"),
+                 lambda o: o.template == key.rstrip("s"), lambda o: sector.lower() in o.sector.lower()):
+        syms = [s for s, o in uni.items() if test(o)]
+        if syms:
+            return syms
+    return []
+
+
+def _tone_rows(conn, where: str, params: list) -> List[Dict]:
+    try:
+        rows = conn.execute(f"SELECT * FROM quarterly_tone WHERE {where}", params).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    out = []
+    for r in rows:
+        d = {k: v for k, v in dict(r).items() if v is not None}
+        d["flags"] = json.loads(d.get("flags") or "[]")
+        if d.get("summary"):
+            d["summary"] = redact_names(d["summary"], use_spacy=False)
+        out.append(d)
+    return out
+
+
+def get_quarterly_sentiment(company: str, period=None) -> Dict:
+    """(company, period=None) Management tone for one company-quarter (latest analysed if no period;
+    period like "Q2 FY27" or "FY2027Q2"): net tone (−1..+1) and change vs the previous quarter,
+    release-vs-call and answers-vs-remarks gaps, uncertainty, rank among the companies analysed, comparable
+    growth, topic scores (−2..+2) with reasons, the signals with their evidence, and the tone of the
+    previous quarters."""
+    sym, key = _sym(company), _period(period)
+    with _conn() as conn:
+        hist = _tone_rows(conn, "company=? ORDER BY period", [sym])
+        if not hist:
+            return {"error": f"No quarterly sentiment for {sym}. Quarters are analysed by "
+                             "scripts/run/run_quarterly.py."}
+        row = next((h for h in hist if h["period"] == key), None) if key else hist[-1]
+        if not row:
+            return {"error": f"No quarterly sentiment for {sym} {period}.",
+                    "quarters_on_file": [h["period"] for h in hist]}
+        topics = conn.execute("SELECT topic, score, reason, evidence FROM topic_sentiment WHERE company=? AND "
+                              "period=?", (sym, row["period"])).fetchall()
+        try:
+            flags = conn.execute("SELECT label, severity, detail, evidence FROM quarterly_flags WHERE company=? "
+                                 "AND period=?", (sym, row["period"])).fetchall()
+        except sqlite3.OperationalError:
+            flags = []
+    out = dict(row)
+    out["topics"] = [{"topic": t["topic"], "score": t["score"],
+                      "reason": redact_names(t["reason"] or "", use_spacy=False),
+                      "quote": redact_names(t["evidence"] or "", use_spacy=False)} for t in topics]
+    out["signals"] = []
+    for f in flags:
+        ev = [e for e in json.loads(f["evidence"] or "[]") if e.get("kind") in ("quote", "reason")][:2]
+        out["signals"].append({"signal": f["label"], "severity": f["severity"], "detail": f["detail"],
+                               "evidence": [{"text": redact_names(e["text"], use_spacy=False),
+                                             "file": e.get("file")} for e in ev]})
+    out["tone_history"] = [{"period": h["period"], "net_tone": h.get("net_tone"), "flags": h["flags"]}
+                           for h in hist if h["period"] <= row["period"]][-8:]
+    return out
+
+
+def compare_quarter(period=None, sector: Optional[str] = None, topic: Optional[str] = None) -> List[Dict]:
+    """(period=None, sector=None, topic=None) Compare companies in one quarter (latest if no period).
+    Without topic: ranked by net tone, with change vs the previous quarter, gaps, comparable growth and
+    signals. With topic (e.g. "asset quality", "margins", "demand"): each company's topic score this
+    quarter and last, sorted with the biggest fall first — use it for "who turned more cautious on X".
+    sector: a peer group ("banks", "it_services"), a sector name, a template ("bank", "insurer") or a
+    company (its peers). Covers only the companies analysed so far."""
+    key = _period(period)
+    syms = _group_symbols(sector)
+    with _conn() as conn:
+        if not key:
+            try:
+                (key,) = conn.execute("SELECT MAX(period) FROM quarterly_tone").fetchone()
+            except sqlite3.OperationalError:
+                key = None
+        if not key:
+            return [{"error": "No quarterly sentiment in the knowledge base yet."}]
+        if syms == []:
+            return [{"error": f"No companies match sector '{sector}'."}]
+        if topic:
+            from ..common.fiscal import parse_period_key, prev_quarter
+            prev = prev_quarter(parse_period_key(key)).key
+            rows = conn.execute("SELECT company, period, topic, score, reason FROM topic_sentiment WHERE "
+                                "period IN (?, ?) AND LOWER(topic) LIKE ?",
+                                (key, prev, f"%{topic.strip().lower()}%")).fetchall()
+            now = {(r["company"], r["topic"]): r for r in rows if r["period"] == key}
+            before = {(r["company"], r["topic"]): r["score"] for r in rows if r["period"] == prev}
+            out = []
+            for (c, t), r in now.items():
+                if syms and c not in syms:
+                    continue
+                b = before.get((c, t))
+                out.append({"company": c, "period": key, "topic": t, "score": r["score"], "previous_score": b,
+                            "change": None if b is None or r["score"] is None else r["score"] - b,
+                            "reason": redact_names(r["reason"] or "", use_spacy=False)})
+            out.sort(key=lambda d: (d["change"] is None, d["change"] if d["change"] is not None else 0,
+                                    d["score"] if d["score"] is not None else 0))
+            return out or [{"message": f"No company discussed a topic matching '{topic}' in {key}."}]
+        rows = _tone_rows(conn, "period=? ORDER BY net_tone DESC", [key])
+    rows = [r for r in rows if not syms or r["company"] in syms]
+    keep = ("company", "period", "label", "sector", "net_tone", "change_qoq", "peer_rank", "peer_group_size",
+            "release_minus_call", "answers_minus_remarks", "uncertainty_per_1k", "top_line_label",
+            "top_line_yoy_pct", "core_profit_label", "core_profit_yoy_pct", "flags", "coverage")
+    return [{k: r.get(k) for k in keep if k in r} for r in rows] or \
+        [{"message": f"No analysed companies{' in ' + sector if sector else ''} for {key}."}]
+
+
 _TOOLS: Dict[str, Any] = {
     "get_financial_summary": get_financial_summary,
     "get_trigger_analysis": get_trigger_analysis,
@@ -273,6 +402,8 @@ _TOOLS: Dict[str, Any] = {
     "get_benchmarks": get_benchmarks,
     "list_sector_peers": list_sector_peers,
     "search_large_changes": search_large_changes,
+    "get_quarterly_sentiment": get_quarterly_sentiment,
+    "compare_quarter": compare_quarter,
 }
 
 _TOOL_DOCS = "\n".join(f"- {name}{' '.join((fn.__doc__ or '').split())}" for name, fn in _TOOLS.items())
@@ -281,7 +412,8 @@ _TOOL_DOCS = "\n".join(f"- {name}{' '.join((fn.__doc__ or '').split())}" for nam
 def _system_prompt() -> str:
     lo, hi = config.DEFAULT_FY_RANGE
     return f"""You are a financial analysis assistant for the NIFTY 50 constituents (NSE), working from \
-their annual reports, BRSRs and Ind AS financial statements for {fy_label(lo)} to {fy_label(hi)}.
+their annual reports, BRSRs and Ind AS financial statements for {fy_label(lo)} to {fy_label(hi)}, and their
+quarterly results, earnings calls and press releases.
 
 Call tools by replying with EXACTLY this format and nothing else on that turn:
 
@@ -305,6 +437,10 @@ Rules:
 - Revenue = "Revenue from operations"; PAT = profit after tax. For banks use NII, PPOP, GNPA/NNPA,
   CASA and CRAR; for insurers use premium, VNB margin and solvency ratio.
 - For "why" questions call get_trigger_analysis and get_india_signals first.
+- Quarterly questions (management tone, calls, "turned cautious", a quarter such as "Q2 FY27") use
+  get_quarterly_sentiment and compare_quarter. Indian fiscal quarters: Q1 = Apr–Jun … Q4 = Jan–Mar.
+  Net tone runs from −1 to +1; topic scores from −2 to +2. Tone comparisons cover only the companies
+  analysed so far; say so when it matters. Quote the evidence given with signals.
 - For market context use get_benchmarks (NIFTY 50 FY return, RBI repo rate).
   For peer comparisons use list_sector_peers, then compare_companies with peer_group.
 - Never name individuals. Describe Board/KMP changes by role only (e.g. "the CFO resigned").

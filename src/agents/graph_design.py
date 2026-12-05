@@ -132,6 +132,15 @@ def ingestion_node(state: AgentState) -> dict:
                 (company, year)).fetchall()
             financial_record["india_signals"] = [dict(s) for s in signals]
 
+            # Quarterly signals (tone, gaps, topics, growth) for the fiscal year's quarters, when loaded
+            try:
+                qf = conn.execute(
+                    "SELECT period, quarter, flag, label, severity, detail FROM quarterly_flags"
+                    " WHERE company=? AND fy_end=? ORDER BY period", (company, year)).fetchall()
+                financial_record["quarterly_flags"] = [dict(r) for r in qf]
+            except sqlite3.OperationalError:          # table not built yet
+                financial_record["quarterly_flags"] = []
+
             nlp_row = conn.execute(
                 "SELECT * FROM nlp_data WHERE company=? AND year=?", (company, year)
             ).fetchone()
@@ -253,6 +262,11 @@ def analysis_node(state: AgentState) -> dict:
             if val is not None and abs(val) >= 20:
                 direction = "increased" if val > 0 else "decreased"
                 financial_changes.append(f"{label} {direction} {abs(val):.1f}% YoY")
+
+    # Quarterly signals for the year's quarters (src/quarterly/flags.py), beside the annual YoY triggers
+    for qf in state.financial_record.get("quarterly_flags") or []:
+        financial_changes.append(f"Q{qf['quarter']} {qf['period'][:6]} quarterly signal — {qf['label']}: "
+                                 f"{qf['detail']}")
 
     # ── Evidence: Sentence-BERT matching, top 5 passages per section
     evidence_sentences: List[Dict] = []

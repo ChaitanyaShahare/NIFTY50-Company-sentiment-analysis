@@ -74,6 +74,66 @@ def load_signals(company: str) -> pd.DataFrame:
                   (company,))
 
 
+@st.cache_data
+def load_quarterly_tone() -> pd.DataFrame:
+    df = _query("SELECT * FROM quarterly_tone ORDER BY company, period")
+    if not df.empty:
+        df["flags"] = df["flags"].map(lambda v: ", ".join(f.replace("_", " ") for f in json.loads(v or "[]")))
+    return df
+
+
+@st.cache_data
+def load_topics(company: str, period: str) -> pd.DataFrame:
+    return _query("SELECT topic, score, reason, evidence FROM topic_sentiment WHERE company=? AND period=?",
+                  (company, period))
+
+
+@st.cache_data
+def load_flags(company: str, period: str) -> pd.DataFrame:
+    return _query("SELECT label, severity, detail, evidence FROM quarterly_flags WHERE company=? AND period=?",
+                  (company, period))
+
+
+def tone_heatmap(tone: pd.DataFrame, periods: list, labels: dict) -> go.Figure:
+    """Company × quarter, coloured by net tone, with the signal count in the cell."""
+    companies = sorted(tone["company"].unique())
+    z, text = [], []
+    for c in companies:
+        zr, tr = [], []
+        for p in periods:
+            r = tone[(tone["company"] == c) & (tone["period"] == p)]
+            if r.empty:
+                zr.append(None)
+                tr.append("")
+            else:
+                r = r.iloc[0]
+                zr.append(r["net_tone"])
+                tr.append(f"{r['net_tone']:+.2f}" + (f" · {int(r['n_flags'])}" if r["n_flags"] else ""))
+        z.append(zr)
+        text.append(tr)
+    fig = go.Figure(go.Heatmap(z=z, x=[labels[p] for p in periods], y=companies, text=text,
+                               texttemplate="%{text}", colorscale="RdYlGn", zmin=-0.2, zmax=0.9,
+                               colorbar=dict(title="Net tone"), hoverongaps=False))
+    fig.update_layout(height=60 + 36 * len(companies), xaxis=dict(type="category"), plot_bgcolor="white",
+                      yaxis=dict(autorange="reversed"), margin=dict(t=20))
+    return fig
+
+
+def tone_growth_chart(hist: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=hist["label"], y=hist["core_profit_yoy_pct"], name="Core profit YoY %",
+                         marker_color="#0D9488", opacity=0.5, yaxis="y2"))
+    fig.add_trace(go.Bar(x=hist["label"], y=hist["top_line_yoy_pct"], name="Top line YoY %",
+                         marker_color="#94A3B8", opacity=0.5, yaxis="y2"))
+    fig.add_trace(go.Scatter(x=hist["label"], y=hist["net_tone"], name="Net tone", mode="lines+markers",
+                             line=dict(color="#1B4FBE", width=3)))
+    fig.update_layout(yaxis=dict(title="Net tone", range=[-1, 1]),
+                      yaxis2=dict(title="Growth YoY %", overlaying="y", side="right"),
+                      xaxis=dict(type="category"), height=360, plot_bgcolor="white", hovermode="x unified",
+                      legend=dict(orientation="h", y=-0.2))
+    return fig
+
+
 def load_agent_output(company: str, year: int):
     p = AGENT_DIR / f"{company}_{year}.json"
     if not p.exists():
@@ -129,11 +189,12 @@ with st.sidebar:
     selected = st.selectbox("Company", symbols, format_func=lambda s: UNIVERSE[s].display,
                             index=symbols.index("RELIANCE") if "RELIANCE" in symbols else 0)
     st.divider()
-    page = st.radio("View", ["Company analysis", "Sector peers & NIFTY 50", "Ask the query agent"])
+    page = st.radio("View", ["Company analysis", "Quarterly tone", "Sector peers & NIFTY 50",
+                             "Ask the query agent"])
 
 df_all = load_all_financials()
 trigger_years = load_trigger_years()
-if df_all.empty and page != "Ask the query agent":
+if df_all.empty and page not in ("Ask the query agent", "Quarterly tone"):
     st.warning("The knowledge base is empty. Run the ingestion, extraction and knowledge-base "
                "stages first (see README).")
     st.stop()
@@ -226,6 +287,60 @@ if page == "Company analysis":
                     for r in risks:
                         st.write(f"**[{r.get('severity')}] {r.get('title')}** — {r.get('evidence', '')}")
 
+# ── Quarterly tone ────────────────────────────────────────────────────────────
+
+elif page == "Quarterly tone":
+    tone = load_quarterly_tone()
+    st.header("Quarterly management tone")
+    st.caption("Net tone from −1 to +1: FinBERT with phrase rules over the earnings call, press release and "
+               "results text (call 50%, releases 30%, results 20%). Topic scores from −2 to +2 by Gemini, from "
+               "the documents only. Covers the companies analysed so far. Analysis only; not investment advice.")
+    if tone.empty:
+        st.info("No quarterly sentiment yet. Run scripts/run/run_quarterly.py with documents filed under "
+                "data/reports/<SYMBOL>/.")
+        st.stop()
+    periods = sorted(tone["period"].unique())
+    labels = dict(zip(tone["period"], tone["label"]))
+    st.subheader("Tone by company and quarter")
+    st.plotly_chart(tone_heatmap(tone, periods, labels), width="stretch")
+    st.caption("A number after the tone is the count of signals that quarter (sharp tone change, release vs "
+               "call, Q&A vs remarks, uncertainty, tone vs growth, topic turn, lowest tone).")
+
+    period = st.select_slider("Quarter", options=periods, value=periods[-1], format_func=lambda k: labels[k])
+    q = tone[tone["period"] == period].sort_values("net_tone", ascending=False)
+    cols = {"company": "Company", "net_tone": "Net tone", "change_qoq": "Change", "peer_rank": "Rank",
+            "release_minus_call": "Release − call", "answers_minus_remarks": "Answers − remarks",
+            "top_line_yoy_pct": "Top line YoY %", "core_profit_yoy_pct": "Core profit YoY %", "flags": "Signals"}
+    st.subheader(f"Companies in {labels[period]}")
+    st.dataframe(q[list(cols)].rename(columns=cols).set_index("Company").round(2), width="stretch")
+
+    st.subheader("Company drill-down")
+    analysed = sorted(q["company"])
+    pick = st.selectbox("Company", analysed, index=analysed.index(selected) if selected in analysed else 0)
+    hist = tone[tone["company"] == pick].sort_values("period")
+    st.plotly_chart(tone_growth_chart(hist), width="stretch")
+    row = q[q["company"] == pick].iloc[0]
+    if row.get("summary"):
+        st.info(row["summary"])
+    topics = load_topics(pick, period)
+    if not topics.empty:
+        st.markdown(f"**Topics in {labels[period]}**")
+        for t in topics.itertuples():
+            color = "#16A34A" if (t.score or 0) > 0 else "#DC2626" if (t.score or 0) < 0 else "#64748B"
+            st.markdown(f'<div style="border-left:4px solid {color};padding:6px 12px;margin-bottom:8px">'
+                        f'<b>{t.topic}</b> <span style="color:{color}">'
+                        f'{"—" if t.score is None or pd.isna(t.score) else f"{int(t.score):+d}"}</span><br>'
+                        f'<span style="font-size:.9em">{t.reason or ""}</span>'
+                        + (f'<br><em style="font-size:.8em;color:#666">“{t.evidence}”</em>' if t.evidence else "")
+                        + "</div>", unsafe_allow_html=True)
+    flags = load_flags(pick, period)
+    if not flags.empty:
+        st.markdown("**Signals**")
+        for f in flags.itertuples():
+            st.warning(f"**{f.label}** — {f.detail}")
+            for e in [e for e in json.loads(f.evidence or "[]") if e.get("kind") in ("quote", "reason")][:2]:
+                st.caption(f"“{e['text']}”" + (f" ({e['file']})" if e.get("file") else ""))
+
 # ── Sector peers & NIFTY 50 ───────────────────────────────────────────────────
 
 elif page == "Sector peers & NIFTY 50":
@@ -270,7 +385,8 @@ elif page == "Sector peers & NIFTY 50":
 
 else:
     st.header("Query agent")
-    st.caption("Ask about NIFTY 50 financials, triggers, governance signals and peers. Answers are analysis, "
+    st.caption("Ask about NIFTY 50 financials, triggers, governance signals, peers and quarterly tone. Answers are "
+               "analysis, "
                "not investment advice.")
     query = st.text_input("Your question", placeholder="e.g. Which IT services company had the highest "
                                                         "PAT growth in FY2024-25?")

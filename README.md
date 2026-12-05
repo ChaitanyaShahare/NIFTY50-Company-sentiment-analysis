@@ -182,6 +182,7 @@ python reports/generate_pdf_report.py --company TCS
 python reports/generate_report.py --open                     # HTML overview of all companies
 streamlit run app/streamlit_app.py
 python scripts/run/run_query.py "Compare GNPA across the NIFTY 50 banks in FY2024-25"
+python scripts/run/run_query.py "Which companies turned more cautious on margins in Q2 FY27?"
 ```
 
 Checks:
@@ -196,19 +197,27 @@ pytest -q
 Run one command each quarter, after results season (results are due 45 days after a quarter ends, 60 days after Q4):
 
 ```bash
+python scripts/run/run_download.py --quarterly            # fetch the quarter's documents listed in the manifest
+python scripts/run/run_download.py --xbrl                 # fetch the NSE XBRL results files listed in the manifest
 python scripts/run/run_quarterly.py                       # latest fiscal quarter that has ended
-python scripts/run/run_quarterly.py --status              # which quarters are on file; changes nothing
+python scripts/run/run_quarterly.py --status              # price / documents / sentiment per quarter; changes nothing
 python scripts/run/run_quarterly.py --refresh-latest      # rebuild the latest quarter once its results are out
 python scripts/run/run_quarterly.py --quarter FY2027Q2 --company TCS --company ITC
+python scripts/run/run_quarterly.py --no-sentiment        # share prices only
+python scripts/run/run_quarterly.py --fast                # word-list tone instead of FinBERT
 ```
 
-The run keeps every company-quarter already in `data/quarterly/records/` and builds only the missing ones in the 8-quarter window. For each new quarter it records:
+**Sentiment.** The run scores the documents filed under `data/reports/<SYMBOL>/` (transcript, press release, presentation, results) for every quarter in the window whose analysis is missing, or older than its files. So running it twice adds nothing, and a newly downloaded quarter, or an extra document, is picked up on the next run. Quarters are scored oldest first, so each one's change vs the previous quarter is right. A sentiment PDF is written for each company-quarter analysed (see the next section for what it holds).
+
+**Signals.** After scoring, the run recomputes rule-based flags for every quarter in the window from what is stored (no model calls), each with the quotes and figures behind it: a sharp change in tone, a press release much brighter than the call, answers much cooler than the prepared remarks, more uncertainty language than the company's usual, tone out of line with comparable profit growth, a topic turning negative, and the lowest tone among the companies analysed. Growth here is "comparable": net interest income and core operating profit for banks, net premium for insurers, profit before other income and exceptional items for the rest, and growth beyond ±100% is treated as a base effect. Flags appear in the sentiment PDF, in the share-price evidence, in the `quarterly_flags` table and among the annual agent's triggers. Before FinBERT, questions, call admin and disclaimers are set to neutral. Five phrase rules (`config/sentiment_overrides.csv`) handle phrases FinBERT reads the wrong way round in Indian results commentary, such as "cost of funds came down" or "margins moderated". Measure-and-direction pairs (`config/direction_terms.csv`) apply the same idea more generally: costs or NPA going down is positive, and revenue or margins going down is negative. With Gemini on, sentences FinBERT is less than 70% sure of go to Gemini in batched, cached calls. `python scripts/dev/finbert_check.py` draws and scores labelled samples to measure accuracy, and builds a 100-sentence reference set for review.
+
+**Share price.** The run keeps every company-quarter already in `data/quarterly/records/` and builds only the missing ones in the 8-quarter window, plus any quarter whose sentiment, figures or signals just changed (they are part of the evidence). For each quarter it records:
 - the share-price return against NIFTY 50 and against the company's NIFTY 50 sector peers;
 - the largest drawdown, volatility and the three biggest daily moves, each labelled market-wide, sector-wide or stock-specific;
 - the main driver: market, sector, company-specific or little change;
 - a short explanation of the move, citing only the listed evidence. The evidence is price data, annual results and signals, and quarterly results when they are processed. Gemini writes the explanation when a key is set; otherwise a rule-based text is used.
 
-It then loads all quarters into the knowledge base and writes a new report per company. Each report has a "Share price" section covering the last 8 quarters. Reports go to `data/output/reports/<FY yyyy Q n>/`, and copies to `data/output/reports/latest/`. Reports from earlier quarters are kept.
+It then loads all quarters into the knowledge base and writes a new report per company. Each report has a "Share price" section and a "Quarterly tone" section covering the last 8 quarters. The "Quarterly tone" section shows tone against comparable growth in a chart and a table, lists the signals with their quotes, and gives the latest quarter's topic scores. The dashboard's "Quarterly tone" view shows a company × quarter heat-map of tone with signal counts, the quarter's comparison table, and a drill-down into each company's topics and signals. The query agent's `get_quarterly_sentiment` and `compare_quarter` tools answer questions such as "Which banks turned more cautious on asset quality in Q2 FY27?". Reports go to `data/output/reports/<FY yyyy Q n>/`, and copies to `data/output/reports/latest/`. Reports from earlier quarters are kept.
 
 **Prices.** If you have your own exports in `data/prices/<SYMBOL>.csv` (or `NIFTY50.csv` for the index), they are used first. These can be NSE, BSE or Yahoo layouts with a date column and a close column, adjusted for splits and bonus issues. Without your own export, prices come from Yahoo Finance (`<SYMBOL>.NS`, `^NSEI`) via `yfinance` and are cached in `data/prices/yahoo/`.
 
@@ -244,7 +253,7 @@ Afterwards the dropped files move to `inbox/TCS/_processed/FY2027Q2/`. Each late
 |---|---|
 | `data/extracted/` | cleaned text, section JSON, manifests |
 | `data/financial/records/<SYMBOL>_<fy>.json` | one record per company-year (₹ crore, consolidated, with standalone values alongside) |
-| `data/knowledge/knowledge.db` | SQLite tables: `companies`, `financials`, `standalone`, `india_signals`, `events`, `operational_kpis`, `nlp_data`, `trend_flags` |
+| `data/knowledge/knowledge.db` | SQLite tables: `companies`, `financials`, `standalone`, `india_signals`, `events`, `operational_kpis`, `nlp_data`, `trend_flags`; quarterly: `quarterly_price_moves`, `quarterly_sentiment`, `topic_sentiment`, `quarterly_financials`, `quarterly_flags`, `quarterly_tone` (one summary row per company-quarter) |
 | `data/knowledge/charts/` | Plotly HTML charts per sector peer group |
 | `data/output/agent_runs/<SYMBOL>_<fy>.json` | trigger explanations, risks, contradictions |
 | `data/output/reports/<SYMBOL>_annual_report_analysis.pdf` | company report |
@@ -313,7 +322,8 @@ docs/              ARCHITECTURE.md, DATA_SOURCES.md
 - **Benchmarks.** NIFTY 50 closes come from news reports, and total-return values are blank. Repo-rate changes link to RBI press releases.
 - **Signals are rule-based.** They are high-recall and need review. Rating actions and pledges are read from the annual report only, not from rating-agency or exchange feeds.
 - **Name redaction is best-effort.** It uses honorific, DIN and context rules, plus spaCy when installed.
-- **Quarterly sentiment.** FinBERT was trained on English financial news, so it scores sentences, not intent. A whole document can read close to neutral, which is why the remarks/answers split and the change from last quarter matter more than the level. Transcripts with an unusual layout are scored as a single text. Key figures read by Gemini should be checked against the filing. Scanned (image-only) PDFs are not read.
+- **Quarterly sentiment.** FinBERT was trained on English financial news, so it scores sentences, not intent. On 400 pilot sentences labelled by Gemini it agrees 65% of the time. With the rules and direction pairs it agrees 73%, and with Gemini for its low-confidence sentences 78%; that last figure is partly circular. On a fresh, human-reviewed 100-sentence reference set it scores 77–79% (FinBERT alone: 73%). Most of the remaining differences are positive vs neutral. A whole document can read close to neutral, which is why the remarks/answers split and the change from last quarter matter more than the level. Transcripts with an unusual layout are scored as a single text. Key figures come from the XBRL results filed with NSE where the file is on record (130 files for the pilot, December 2023 to September 2026, except SBI Life before June 2024); otherwise Gemini reads them from the documents, and those should be checked against the filing. Scanned (image-only) PDFs are not read.
+- **Quarterly signals.** Thresholds were set on the 10 pilot companies' 38 analysed quarters (each flag fires on about 10% of them), and the peer rank compares all companies analysed, not sector peers. With 2–4 quarters of history per company, a company's own baseline is thin. Flags are prompts to read the quotes, not conclusions.
 - **Share-price reasons.** An explanation can only point to evidence the pipeline has: prices, annual results and signals, and quarterly results once they are processed. If that evidence does not explain a company-specific move, the explanation says so. News, broker actions and block deals are not read. This is not investment advice.
 - **LLM output.** Explanations are generated from retrieved passages, and each carries a quote and a confidence classification. Treat "possible" and "insufficient evidence" as unverified.
 

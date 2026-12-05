@@ -1,20 +1,40 @@
 """
 Quarterly run: add the latest quarter to the history and write new reports.
 
-Run it once a quarter, after results season (results are due 45 days after
-a quarter ends, 60 days after Q4).  It works out the latest fiscal quarter
-that has ended, keeps every company-quarter already on file, builds only the
-missing ones (share price vs NIFTY 50 and sector peers, with an evidence-based
-explanation), loads them into the knowledge base, and writes one PDF per
-company into data/output/reports/<FY yyyy Q n>/, plus a copy in .../latest/.
+One command covers share prices and sentiment for every company.  Run it once
+a quarter, after results season (results are due 45 days after a quarter ends,
+60 days after Q4).  It works out the latest fiscal quarter that has ended and,
+for the 8 quarters ending there:
+
+- scores the documents filed under data/reports/<SYMBOL>/ (by run_download.py
+  or the drop folder) for any quarter whose analysis is missing or older than
+  its files;
+- reads revenue, profit and the other key figures from the NSE XBRL files in
+  data/quarterly/xbrl/<SYMBOL>/ (run_download.py --xbrl), with Gemini's reading
+  of the filing kept as a cross-check;
+- keeps every share-price quarter already on file and builds only the missing
+  ones (share price vs NIFTY 50 and sector peers, with an evidence-based
+  explanation), plus any quarter just analysed, since its tone and results are
+  part of the evidence;
+- loads everything into the knowledge base and writes one PDF per company into
+  data/output/reports/<FY yyyy Q n>/ (copy in .../latest/), and a sentiment PDF
+  for each company-quarter it analysed.
+
+A run is incremental: running it twice adds nothing the second time.
 
     python scripts/run/run_quarterly.py                         # latest ended quarter
     python scripts/run/run_quarterly.py --quarter FY2027Q2      # a specific quarter
     python scripts/run/run_quarterly.py --company TCS --company ITC
     python scripts/run/run_quarterly.py --refresh-latest        # rebuild the latest quarter
                                                                 # (e.g. once its results are out)
-    python scripts/run/run_quarterly.py --status                # what is on file; no changes
+    python scripts/run/run_quarterly.py --status                # price / documents / sentiment per quarter
     python scripts/run/run_quarterly.py --no-reports            # update data only
+    python scripts/run/run_quarterly.py --no-sentiment          # share prices only
+    python scripts/run/run_quarterly.py --fast                  # word-list tone instead of FinBERT
+    python scripts/run/run_quarterly.py --refresh-sentiment     # re-score every quarter with documents
+
+For one company's documents outside this cycle, run_company_sentiment.py and its
+drop folder still work.
 
 Prices: your own exports in data/prices/<SYMBOL>.csv win; otherwise Yahoo
 Finance (needs `pip install yfinance`).  Explanations use Gemini when
@@ -31,16 +51,43 @@ from src import config
 from src.common.fiscal import parse_period, parse_period_key
 from src.quarterly import store
 from src.quarterly.runner import default_companies, latest_ended_quarter, run_quarterly, window
+from src.quarterly.sentiment_step import document_index, state
+
+_SENT_MARK = {"current": "S", "new": "s", "changed": "~", "retry": "!", "none": "·"}
 
 
 def _status(companies, target) -> None:
     periods = window(target)
+    index = document_index(companies, periods)
     print(f"\nOn file for the window ending {target.label} ({target.key}):\n")
-    print(f"  {'':<11} " + " ".join(p.key[2:] for p in periods))
+    print(f"  {'':<11} " + " ".join(f"{p.key[2:]:<7}" for p in periods))
     for c in companies:
         have = set(store.periods_on_file(c))
-        print(f"  {c:<11} " + " ".join(f"{'  ✓   ' if p.key in have else '  ·   '}" for p in periods))
-    print("\n  ✓ on file   · missing (would be built by a run)")
+        cells = []
+        for p in periods:
+            docs = index.get((c, p), {})
+            n = sum(len(v) for v in docs.values())
+            st = state((store.load_record(c, p) or {}).get("quarterly"), docs)
+            cells.append(("P" if p.key in have else "·") + (str(n) if n else "·") + _SENT_MARK[st])
+        print(f"  {c:<11} " + " ".join(f"{x:<7}" for x in cells))
+    print("\n  1st  P  share price on file")
+    print("  2nd  n  documents filed")
+    print("  3rd  S  sentiment up to date   s  documents not yet analysed   ~  documents changed since analysis")
+    print("       !  a Gemini call failed last time (retried on the next run)")
+    print("       ·  missing (a run builds what it can)")
+
+
+def _sentiment_reports(analysed) -> None:
+    sys.path.insert(0, str(config.ROOT_DIR / "reports"))
+    from generate_sentiment_pdf import build_sentiment_pdf  # noqa: E402
+    print("\nSentiment reports:")
+    for sym, keys in analysed.items():
+        for k in keys:
+            try:
+                out = build_sentiment_pdf(sym, parse_period_key(k))
+                print(f"  {sym:<11} {k} -> {out}")
+            except Exception as exc:  # noqa: BLE001
+                print(f"  {sym:<11} {k} ERROR: {exc}")
 
 
 def _reports(companies, target) -> Path:
@@ -77,7 +124,11 @@ def main(argv=None) -> None:
     ap.add_argument("--no-fetch", action="store_true", help="use cached / exported prices only")
     ap.add_argument("--no-llm", action="store_true", help="rule-based explanations only")
     ap.add_argument("--no-reports", action="store_true", help="update the data, skip the PDFs")
-    ap.add_argument("--status", action="store_true", help="show which quarters are on file and exit")
+    ap.add_argument("--status", action="store_true", help="show price / documents / sentiment per quarter and exit")
+    ap.add_argument("--no-sentiment", action="store_true", help="skip the sentiment step (share prices only)")
+    ap.add_argument("--refresh-sentiment", action="store_true",
+                    help="re-score every quarter with documents, even if its analysis is up to date")
+    ap.add_argument("--fast", action="store_true", help="word-list tone instead of FinBERT (quicker, less accurate)")
     args = ap.parse_args(argv)
 
     if args.quarter:
@@ -107,10 +158,29 @@ def main(argv=None) -> None:
         return
 
     res = run_quarterly(target=target, companies=companies, refresh=args.refresh,
-                        refresh_latest=args.refresh_latest, fetch=not args.no_fetch, use_llm=not args.no_llm)
-    print(f"\n{res.n_added} company-quarter(s) added; "
+                        refresh_latest=args.refresh_latest, fetch=not args.no_fetch, use_llm=not args.no_llm,
+                        sentiment=not args.no_sentiment, refresh_sentiment=args.refresh_sentiment,
+                        use_finbert=not args.fast)
+    print(f"\nShare price: {res.n_added} company-quarter(s) added or rebuilt; "
           f"{sum(len(v) for v in res.kept.values())} already on file and kept.")
+    if res.sentiment:
+        s = res.sentiment
+        print(f"Sentiment: {s.n_analysed} company-quarter(s) analysed; "
+              f"{sum(len(v) for v in s.current.values())} already up to date; "
+              f"{sum(len(v) for v in s.no_documents.values())} with no documents filed.")
+        n_fig = sum(len(v) for v in s.figures_updated.values())
+        print(f"Key figures: XBRL for {sum(len(v) for v in s.xbrl.values())} company-quarter(s)"
+              + (f"; figures updated for {n_fig} already analysed" if n_fig else "") + ".")
+        n_sig = sum(len(v) for v in res.flags_updated.values())
+        print(f"Signals: flags or peer rank changed for {n_sig} company-quarter(s).")
     if not args.no_reports:
+        if res.sentiment:
+            # A sentiment PDF for every quarter whose analysis, figures or signals changed
+            changed = (res.sentiment.analysed, res.sentiment.figures_updated, res.flags_updated)
+            todo = {c: sorted(set().union(*(set(d.get(c, [])) for d in changed)))
+                    for c in set().union(*changed)}
+            if todo:
+                _sentiment_reports(todo)
         out = _reports(companies, target)
         print(f"\nReports in {out} (and {config.REPORTS_OUT_DIR / 'latest'})")
 
