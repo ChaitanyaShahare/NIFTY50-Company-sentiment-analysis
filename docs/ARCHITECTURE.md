@@ -127,7 +127,7 @@ What each node does:
 - **contradiction** and **risk** cover financial, governance and regulatory risks. They fall back to rules when no LLM is available.
 - **trigger** explains each change in ₹ crore and classifies it as *directly supported*, *possible* or *insufficient evidence*, with a quote. The prompt forbids naming individuals.
 
-**LLM choice.** Claude (`CLAUDE_MODEL`, default `claude-opus-5-5`) is used when `ANTHROPIC_API_KEY` is set. Requests use server-side refusal fallbacks and medium effort, and fall back to Gemini on error. Otherwise Gemini is used.
+**LLM choice.** Claude (`CLAUDE_MODEL`, default `claude-sonnet-5-5`) is used when `ANTHROPIC_API_KEY` is set. Requests use server-side refusal fallbacks and medium effort, and fall back to Gemini on error. Otherwise Gemini is used.
 
 ## 7. Outputs
 
