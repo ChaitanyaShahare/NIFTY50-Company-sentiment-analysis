@@ -66,7 +66,7 @@ SECTION_PATTERNS: List[Tuple[str, List[str]]] = [
     ("auditor_report", [
         rf"(?i)^independent\s+auditor{_APOS}s?{_APOS}\s+report\b.*$",
         rf"(?i)^auditor{_APOS}s?{_APOS}\s+report\b.*$",
-        rf"(?i)^annexure\s+[\"'“]?[a-z0-9]+[\"'”]?\s+to\s+the\s+independent\s+auditor.*$",
+        r"(?i)^annexure\s+[\"'“]?[a-z0-9]+[\"'”]?\s+to\s+the\s+independent\s+auditor.*$",
     ]),
     ("brsr", [
         r"(?i)^business\s+responsibility\s+(?:and|&)\s+sustainability\s+report(?:ing)?\b.*$",

@@ -1,13 +1,23 @@
-# Secrets
+# Secrets and local environment files
 .env
 *.env
 .env.*
+!.env.example
 
-# Python
+# Python & packaging
 __pycache__/
 *.py[cod]
+*$py.class
 .Python
+*.egg-info/
+.eggs/
+build/
+dist/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Virtual environments
 venv/
@@ -25,6 +35,11 @@ data/knowledge/
 data/output/
 data/prices/
 data/quarterly/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
 # Drop folder: only the instructions are tracked
 inbox/*
 !inbox/README.md

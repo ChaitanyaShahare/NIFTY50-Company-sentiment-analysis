@@ -24,7 +24,6 @@ restatement             Restatement of prior-period figures (Ind AS 8)
 from __future__ import annotations
 
 import json
-import os
 import re
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -193,7 +192,7 @@ def _pledge(sections):
             pct = _PCT_RE.search(s)
             val = float(pct.group(1)) if pct else None
             yield IndiaSignal("promoter_pledge",
-                              f"Promoter shareholding pledged/encumbered"
+                              "Promoter shareholding pledged/encumbered"
                               + (f": {val:.2f}%" if val is not None else ""),
                               s, sec, value_pct=val,
                               severity="high" if (val or 0) >= 25 else "medium")

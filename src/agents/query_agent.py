@@ -458,7 +458,7 @@ def _call_llm(messages: List[Dict], max_tokens: int = 2048) -> str:
 # ── ReAct loop ────────────────────────────────────────────────────────────────
 
 _ACTION_RE = re.compile(r"Action:\s*(\w+)", re.IGNORECASE)
-_INPUT_RE = re.compile(r"ActionInput:\s*(\{.*?\})", re.DOTALL | re.IGNORECASE)
+_INPUT_START_RE = re.compile(r"ActionInput:\s*(\{)", re.IGNORECASE)
 _FINAL_RE = re.compile(r"Final Answer:\s*(.*)", re.DOTALL | re.IGNORECASE)
 
 
@@ -467,10 +467,12 @@ def _parse_action(text: str):
     if not am:
         return None
     args = {}
-    im = _INPUT_RE.search(text)
+    im = _INPUT_START_RE.search(text)
     if im:
         try:
-            args = json.loads(im.group(1))
+            parsed, _ = json.JSONDecoder().raw_decode(text, im.start(1))
+            if isinstance(parsed, dict):
+                args = parsed
         except ValueError:
             pass
     return am.group(1).strip(), args

@@ -969,11 +969,14 @@ MAX_RETRIES = 2
 def route_after_validation(state: AgentState) -> Literal["insight", "trigger", "end"]:
     """
     Passes  → insight
+    No changes to explain → end (avoid wasted retries)
     Fails + retries remain → trigger (retry with tighter constraints)
     Fails + no retries → end (mark as insufficient_evidence overall)
     """
     if state.validation_passed:
         return "insight"
+    if not state.financial_changes:
+        return "end"
     if state.retry_count < MAX_RETRIES:
         return "trigger"
     return "end"

@@ -195,6 +195,25 @@ def test_low_rank_only_with_a_big_enough_group():
     assert res[("E", "FY2027Q2")]["peer_rank"]["group"] == flags.PEER_GROUP
 
 
+def test_peer_ranks_use_sector_peer_group_when_enough_peers():
+    blocks = {
+        ("AXISBANK", "FY2027Q2"): block(0.65),
+        ("HDFCBANK", "FY2027Q2"): block(0.55),
+        ("ICICIBANK", "FY2027Q2"): block(0.45),
+        ("KOTAKBANK", "FY2027Q2"): block(0.10),
+        ("TCS", "FY2027Q2"): block(0.75),
+        ("INFY", "FY2027Q2"): block(0.50),
+    }
+    res = flags.compute(blocks, no_history, [Q2])
+    assert res[("KOTAKBANK", "FY2027Q2")]["peer_rank"] == {
+        "rank": 4, "of": 4, "percentile": 0.0, "median_tone": 0.5, "group": "banks",
+    }
+    assert "low_rank" in names(res, ("KOTAKBANK", "FY2027Q2"))
+    # Fewer than 4 IT peers analysed -> falls back to overall group
+    assert res[("TCS", "FY2027Q2")]["peer_rank"]["group"] == flags.PEER_GROUP
+    assert res[("TCS", "FY2027Q2")]["peer_rank"]["of"] == 6
+
+
 # ── Storage ───────────────────────────────────────────────────────────────────
 
 @pytest.fixture

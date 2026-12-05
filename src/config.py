@@ -45,18 +45,18 @@ REPORTS_OUT_DIR = OUTPUT_DIR / "reports"
 
 UNIVERSE_CSV = CONFIG_DIR / "nifty50.csv"
 # Any other listed Indian company you want to analyse: same columns as nifty50.csv (see the README,
-# "Analysing a company outside the NIFTY 50").  Merged into the universe; NIFTY 50 rows win on a clash.
+# "Extending to any listed Indian company").  Merged into the universe; NIFTY 50 rows win on a clash.
 EXTRA_COMPANIES_CSV = CONFIG_DIR / "companies_extra.csv"
 MANIFEST_CSV = CONFIG_DIR / "filings_manifest.csv"
 BENCHMARK_DIR = CONFIG_DIR / "benchmarks"
 
 # ── Models (override via environment) ─────────────────────────────────────────
 
-# Defaults checked against the Gemini API on 3 Dec 2026; IDs are retired over
-# time, so override in .env when one stops working (a 404 disables Gemini for the run).
-GEMINI_FAST_MODEL = os.getenv("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite")
-GEMINI_AGENT_MODEL = os.getenv("GEMINI_AGENT_MODEL", "gemini-3.5-flash-lite")
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+# Defaults checked against provider APIs; IDs are retired over time, so
+# override in .env when one stops working (a 404 disables Gemini for the run).
+GEMINI_FAST_MODEL = os.getenv("GEMINI_FAST_MODEL", "gemini-3.5-flash")
+GEMINI_AGENT_MODEL = os.getenv("GEMINI_AGENT_MODEL", "gemini-3.5-pro")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 # ── Reporting conventions ─────────────────────────────────────────────────────
 

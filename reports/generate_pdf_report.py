@@ -940,7 +940,7 @@ def pg_quarterly_tone(company, as_of=None) -> list:
         (f"Net tone, {_qshort(latest['period'])}", _tone_s(latest["net_tone"]), latest["net_tone"] >= 0),
         ("Change vs previous quarter", _tone_s(latest.get("change_qoq")),
          None if latest.get("change_qoq") is None else latest["change_qoq"] >= 0),
-        ("Tone rank among pilot companies", rank, None),
+        ("Tone rank among peers", rank, None),
         ("Signals in the window", str(sum(r.get("n_flags") or 0 for r in rows)), None),
     ]))
     s.append(Spacer(1, 4))
@@ -965,8 +965,8 @@ def pg_quarterly_tone(company, as_of=None) -> list:
                   P(", ".join(f.replace("_", " ") for f in r.get("flags") or []) or "—", "tdt")])
     s.append(_grid(t, [24 * mm, 15 * mm, 14 * mm, 12 * mm, 24 * mm, 20 * mm, 17 * mm, CW - 126 * mm]))
     s.append(P(f"Core profit = {core_lbl}. Growth from the XBRL results filed with NSE; beyond ±100% it is shown as "
-               "— (a low base or one-off). Rank: 1 = most positive tone among the pilot companies analysed that "
-               "quarter. Quarters without documents have growth but no tone.", "small"))
+               "— (a low base or one-off). Rank: 1 = most positive tone among sector peers (once ≥ 4 have data) "
+               "or all companies analysed that quarter. Quarters without documents have growth but no tone.", "small"))
 
     flags = []
     for r in reversed(rows):

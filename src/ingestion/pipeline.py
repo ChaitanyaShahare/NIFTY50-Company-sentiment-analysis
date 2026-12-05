@@ -443,8 +443,8 @@ def run_pipeline(
             print(f"    {e['path']}  ->  {e['error']}")
     print(f"{'='*60}\n")
     print(f"  Outputs saved to: {OUTPUT_DIR}")
-    print(f"    text/       — cleaned full text (.txt)")
-    print(f"    sections/   — section-split structured data (.json)")
-    print(f"    csv/        — manifest.csv + sections.csv\n")
+    print("    text/       — cleaned full text (.txt)")
+    print("    sections/   — section-split structured data (.json)")
+    print("    csv/        — manifest.csv + sections.csv\n")
 
     return results, errors

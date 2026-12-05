@@ -45,12 +45,12 @@ def test_pilot_in_universe_and_manifest_well_formed():
 
 def test_extra_companies_are_merged(tmp_path, monkeypatch):
     extra = tmp_path / "companies_extra.csv"
-    extra.write_text("symbol,company_name,reporting_entity,sector,template,peer_group,kpi_pack,date_added,isin,notes
-"
-                     "ZYDUSLIFE,Zydus Lifesciences,Zydus Lifesciences Ltd,Healthcare,corporate,pharma,pharma,,,
-"
-                     "TCS,Duplicate,Duplicate Ltd,IT,corporate,it_services,it,,,
-", encoding="utf-8")
+    extra.write_text(
+        "symbol,company_name,reporting_entity,sector,template,peer_group,kpi_pack,date_added,isin,notes\n"
+        "ZYDUSLIFE,Zydus Lifesciences,Zydus Lifesciences Ltd,Healthcare,corporate,pharma,pharma,,,\n"
+        "TCS,Duplicate,Duplicate Ltd,IT,corporate,it_services,it,,,\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(config, "EXTRA_COMPANIES_CSV", extra)
     config.load_universe.cache_clear()
     try:

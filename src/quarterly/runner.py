@@ -36,13 +36,16 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 from .. import config
 from ..common.fiscal import Period, parse_period_key, prev_quarter, quarter_dates, quarter_of, quarters_between
 from ..market import moves as mv
 from ..market import prices as px
 from . import store
+
+if TYPE_CHECKING:
+    from .sentiment_step import SentimentResult
 
 WINDOW = 8
 RESULTS_DAYS = {1: 45, 2: 45, 3: 45, 4: 60}       # LODR Reg 33 deadlines after quarter end
@@ -226,15 +229,17 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
         if conn:
             conn.close()
 
-    # 5. Load all records into the knowledge base
+    # 5. Load all records into the knowledge base (initialise DB if this is a fresh quarterly-only run)
     db_file = Path(db_path) if db_path else config.DB_PATH
-    if db_file.exists():
-        with sqlite3.connect(db_file) as conn:
-            n = store.load_into_db(conn)
-        say(f"  Knowledge base: {n} company-quarters in quarterly_price_moves")
-    else:
-        res.notes.append("Knowledge base not found; run scripts/run/run_knowledge_base.py, which also loads "
-                         "the quarterly records.")
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    created = not db_file.exists()
+    with sqlite3.connect(db_file) as conn:
+        if created:
+            from ..knowledge.db_builder import _ensure_db, _insert_companies
+            _ensure_db(conn)
+            _insert_companies(conn)
+        n = store.load_into_db(conn)
+    say(f"  Knowledge base: {n} company-quarters in quarterly_price_moves")
     store.log_run({"run_at": datetime.now().isoformat(timespec="seconds"), "target": target.key,
                    "window": f"{periods[0].key}-{periods[-1].key}", "companies": len(companies),
                    "added": res.n_added, "refresh": int(refresh),

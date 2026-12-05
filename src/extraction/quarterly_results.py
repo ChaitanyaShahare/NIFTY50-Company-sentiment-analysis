@@ -25,14 +25,13 @@ extended.  Reading uses only the standard library.
 """
 from __future__ import annotations
 
-import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
-from ..common.fiscal import Period, quarter_of
+from ..common.fiscal import quarter_of
 
 CRORE = 1e7
 

@@ -178,41 +178,64 @@ _CLAUDE_CURRENT = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5",
                    "claude-fable-5-2", "claude-fable-5-1"}
 
 
-def claude(prompt: str, *, max_tokens: int = 2048, model: Optional[str] = None) -> str:
+def claude(prompt: str, *, max_tokens: int = 2048, model: Optional[str] = None,
+           retries: int = 3, cache: bool = False) -> str:
     """
     One Claude call; returns the concatenated text blocks.
 
     Current models think before answering and thinking shares max_tokens, so the
     floor is 16k.  On current models a refused request is retried server-side on
-    a fallback model.
+    a fallback model.  Retries transient 429/503 errors and optionally caches
+    identical prompts to disk.
     """
     if not claude_available():
         raise LLMUnavailable("ANTHROPIC_API_KEY is not set or LLM calls are switched off")
     model = model or config.CLAUDE_MODEL
+    payload = {"prompt": prompt, "max_tokens": max_tokens}
+    if cache:
+        hit = _cache_get(model, payload)
+        if hit is not None:
+            return hit
     kwargs: Dict[str, Any] = dict(model=model, max_tokens=max(max_tokens, 16000),
                                   messages=[{"role": "user", "content": prompt}])
     client = _claude()
-    if model in _CLAUDE_CURRENT:
-        msg = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"],
-                                          fallbacks="default",
-                                          output_config={"effort": "medium"}, **kwargs)
-    else:
-        msg = client.messages.create(**kwargs)
-    if msg.stop_reason == "refusal":
-        raise RuntimeError("Claude declined the request (stop_reason=refusal)")
-    return "".join(b.text for b in msg.content if b.type == "text")
+    text = ""
+    for attempt in range(retries):
+        try:
+            if model in _CLAUDE_CURRENT:
+                msg = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"],
+                                                  fallbacks="default",
+                                                  output_config={"effort": "medium"}, **kwargs)
+            else:
+                msg = client.messages.create(**kwargs)
+            if msg.stop_reason == "refusal":
+                raise RuntimeError("Claude declined the request (stop_reason=refusal)")
+            text = "".join(b.text for b in msg.content if b.type == "text")
+            break
+        except Exception as exc:  # noqa: BLE001
+            err = str(exc)
+            if is_retryable(err) and attempt < retries - 1:
+                delay = retry_delay(err, attempt)
+                print(f"  [Claude] busy or rate-limited — retrying in {delay:.0f}s "
+                      f"({attempt + 1}/{retries - 1})", flush=True)
+                time.sleep(delay)
+                continue
+            raise
+    if cache and text:
+        _cache_put(model, payload, text)
+    return text
 
 
-def agent_call(prompt: str, *, max_tokens: int = 1200) -> str:
+def agent_call(prompt: str, *, max_tokens: int = 1200, cache: bool = True) -> str:
     """Claude when ANTHROPIC_API_KEY is set (Gemini on failure); otherwise Gemini in JSON mode."""
     if claude_available():
         try:
-            return claude(prompt, max_tokens=max_tokens)
+            return claude(prompt, max_tokens=max_tokens, cache=cache)
         except Exception as exc:  # noqa: BLE001
             if not gemini_enabled():
                 raise
             print(f"  [Claude] {exc} — falling back to Gemini", flush=True)
-    return gemini(prompt, agent=True, max_tokens=max_tokens, json_mode=True)
+    return gemini(prompt, agent=True, max_tokens=max_tokens, json_mode=True, cache=cache)
 
 
 # ── JSON replies ──────────────────────────────────────────────────────────────

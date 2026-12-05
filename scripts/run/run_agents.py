@@ -2,7 +2,7 @@
 Agent workflow: explain each trigger year with evidence from the filing.
 
 LangGraph nodes: ingestion -> processing -> analysis (peers, NIFTY 50, repo rate)
--> trigger -> contradiction -> risk -> validation -> insight.  Claude is used
+-> contradiction -> risk -> trigger -> validation -> insight.  Claude is used
 when ANTHROPIC_API_KEY is set, otherwise Gemini (GEMINI_API_KEY).
 
     python scripts/run/run_agents.py --list-triggers           # no LLM calls

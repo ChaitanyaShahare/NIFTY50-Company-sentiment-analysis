@@ -81,7 +81,7 @@ def main(argv=None) -> int:
     company = config.resolve_company(args.company)
     if not company:
         ap.error(f"{args.company!r} is not configured. Add a row for it to config/companies_extra.csv "
-                 "(same columns as config/nifty50.csv); see the README, 'Analysing a company outside the NIFTY 50'.")
+                 "(same columns as config/nifty50.csv); see the README, 'Extending to any listed Indian company'.")
     sym = company.symbol
 
     if args.init:
@@ -178,9 +178,14 @@ def _process(sym, period, part, args) -> int:
             print(f"  ! Share-price update skipped: {exc}")
     else:
         import sqlite3
-        if config.DB_PATH.exists():
-            with sqlite3.connect(config.DB_PATH) as conn:
-                store.load_into_db(conn)
+        from src.knowledge.db_builder import _ensure_db, _insert_companies
+        config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        created = not config.DB_PATH.exists()
+        with sqlite3.connect(config.DB_PATH) as conn:
+            if created:
+                _ensure_db(conn)
+                _insert_companies(conn)
+            store.load_into_db(conn)
 
     sys.path.insert(0, str(config.ROOT_DIR / "reports"))
     from generate_sentiment_pdf import build_sentiment_pdf  # noqa: E402

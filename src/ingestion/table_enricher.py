@@ -134,7 +134,7 @@ def enrich_all(companies: Optional[List[str]] = None) -> None:
 
     print(f"\n{'='*60}", flush=True)
     print(f"  Table Enrichment — {len(json_files)} reports", flush=True)
-    print(f"  (scanning financial_statements + mda + notes pages only)", flush=True)
+    print("  (scanning financial_statements + mda + notes pages only)", flush=True)
     print(f"{'='*60}\n", flush=True)
 
     ok = fail = 0

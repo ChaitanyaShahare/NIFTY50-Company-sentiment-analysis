@@ -211,7 +211,9 @@ def signals_box(q: Dict) -> list:
     out = [P("Signals", "h3")]
     rank = q.get("peer_rank")
     if rank:
-        out.append(P(f"Tone rank this quarter: {rank['rank']} of {rank['of']} pilot companies "
+        grp = rank.get("group")
+        who = "pilot companies" if not grp or grp == "pilot" else f"{grp.replace('_', ' ')} peers"
+        out.append(P(f"Tone rank this quarter: {rank['rank']} of {rank['of']} {who} "
                      f"(median net tone {_tone(rank['median_tone'])}).", "body"))
     flags = q.get("flags") or []
     if not flags:
@@ -364,10 +366,10 @@ def pg_peers(company, period: Period) -> list:
         from reportlab.platypus import TableStyle
         grid.setStyle(TableStyle([("BACKGROUND", (0, me), (-1, me), colors.HexColor("#DBEAFE"))]))
     s.append(grid)
-    s.append(P("The comparison group is every company analysed for this quarter (the pilot companies, from "
-               "different sectors), not a sector peer group. Tone gaps use the call, so a company without a call "
-               "shows —. Core profit growth is comparable growth from the XBRL filing; signals are explained on "
-               "each company's own report.", "small"))
+    s.append(P("The table lists every company analysed for this quarter; peer rank uses the company's sector "
+               "peer group once at least 4 sector peers have data, otherwise all analysed companies. Tone gaps use "
+               "the call, so a company without a call shows —. Core profit growth is comparable growth from the XBRL "
+               "filing; signals are explained on each company's own report.", "small"))
     return s
 
 

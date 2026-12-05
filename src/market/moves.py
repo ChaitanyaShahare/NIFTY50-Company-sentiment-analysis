@@ -173,7 +173,9 @@ def build_evidence(company: str, period: Period, price: Dict, bench: Dict,
         ev.append(("tone", f"{topic.get('topic')}: score {topic.get('score')} — {redact_names(topic.get('reason', ''), use_spacy=False)}"))
     rank = q.get("peer_rank")
     if rank:
-        ev.append(("signal", f"Tone rank {period.label}: {rank['rank']} of {rank['of']} pilot companies "
+        grp = rank.get("group")
+        who = "pilot companies" if not grp or grp == "pilot" else f"{grp.replace('_', ' ')} peers"
+        ev.append(("signal", f"Tone rank {period.label}: {rank['rank']} of {rank['of']} {who} "
                              f"(median net tone {rank['median_tone']:+.2f})."))
     for f in q.get("flags") or []:
         ev.append(("signal", f"Signal — {f['label']}: {redact_names(f.get('detail', ''), use_spacy=False)}"))

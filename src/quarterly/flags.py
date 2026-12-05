@@ -22,6 +22,7 @@ import sqlite3
 from statistics import median
 from typing import Callable, Dict, List, Optional, Tuple
 
+from .. import config
 from ..common.fiscal import Period, prev_quarter
 from ..common.redact import redact_names
 from . import store
@@ -203,7 +204,9 @@ def _topic_flags(block: Block, prev: Optional[Block]) -> List[Dict]:
 def _rank_flag(rank: Optional[Dict]) -> List[Dict]:
     if not rank or rank["of"] < THRESHOLDS["min_group"] or rank["percentile"] > THRESHOLDS["low_rank_pct"]:
         return []
-    detail = (f"Net tone ranks {rank['rank']} of {rank['of']} companies this quarter "
+    grp = rank.get("group")
+    group_lbl = "companies" if not grp or grp == PEER_GROUP else f"{grp.replace('_', ' ')} peers"
+    detail = (f"Net tone ranks {rank['rank']} of {rank['of']} {group_lbl} this quarter "
               f"(percentile {rank['percentile']:.0f}; median {rank['median_tone']:+.2f}).")
     return [_flag("low_rank", rank["percentile"], THRESHOLDS["low_rank_pct"], detail, [_fig(detail)],
                   rank["rank"] == rank["of"])]
@@ -252,11 +255,24 @@ def compute(blocks: Dict[Tuple[str, str], Block], history: Callable[[str, Period
         (g, [b["tone"][g] for b in with_tone.values() if b["tone"].get(g) is not None])
         for g in ("release_minus_call", "answers_minus_remarks"))}
     tone_med, tone_q1 = _quantile(tones, 0.5), _quantile(tones, 0.25)
+    uni = config.load_universe()
+    min_group = THRESHOLDS["min_group"]
     ranks: Dict[Tuple[str, str], Dict] = {}
     for p in periods:
         per = {c: b["tone"]["net_tone"] for (c, k), b in with_tone.items() if k == p.key}
-        for c, r in peer_ranks(per).items():
-            ranks[(c, p.key)] = dict(r, group=PEER_GROUP)
+        by_sector: Dict[str, Dict[str, float]] = {}
+        for c, t in per.items():
+            co = uni.get(c)
+            if co and co.peer_group:
+                by_sector.setdefault(co.peer_group, {})[c] = t
+        sector_ranks: Dict[str, Dict] = {}
+        for grp, members in by_sector.items():
+            if len(members) >= min_group:
+                for c, r in peer_ranks(members).items():
+                    sector_ranks[c] = dict(r, group=grp)
+        all_ranks = peer_ranks(per)
+        for c in per:
+            ranks[(c, p.key)] = sector_ranks.get(c) or dict(all_ranks[c], group=PEER_GROUP)
     out = {}
     for (c, k), b in with_tone.items():
         p = next(x for x in periods if x.key == k)
