@@ -325,15 +325,33 @@ def analysis_node(state: AgentState) -> dict:
         import sqlite3, math
         conn_b = sqlite3.connect(_DB_PATH)
         conn_b.row_factory = sqlite3.Row
-        all_rows = conn_b.execute(
-            "SELECT company, " + ", ".join(m for m, _ in BENCH_METRICS) +
-            " FROM financials WHERE year=?", (state.year,)
-        ).fetchall()
+        cols_sql = ", ".join(m for m, _ in BENCH_METRICS)
+        all_rows = [dict(r) for r in conn_b.execute(
+            f"SELECT company, {cols_sql} FROM financials WHERE year=?", (state.year,)
+        ).fetchall()]
+        # Merge online-fetched industry peers & competitors (when local annual filings are absent)
+        try:
+            comp_syms = set(config.sector_peers(state.company)) | {
+                r["peer_symbol"] for r in conn_b.execute(
+                    "SELECT peer_symbol FROM peer_competitors WHERE target_company=?", (state.company,)
+                ).fetchall()
+            }
+            have = {r["company"] for r in all_rows}
+            p_rows = conn_b.execute(
+                "SELECT peer_symbol AS company, " + ", ".join(m for m, _ in BENCH_METRICS) +
+                " FROM peer_financials WHERE year=?", (state.year,)
+            ).fetchall()
+            for r in p_rows:
+                if r["company"] in comp_syms and r["company"] not in have:
+                    all_rows.append(dict(r))
+                    have.add(r["company"])
+        except sqlite3.OperationalError:
+            comp_syms = set(config.sector_peers(state.company))
         conn_b.close()
-        peers = set(config.sector_peers(state.company)) | {state.company}
+        peers = comp_syms | {state.company}
         sector_rows = [r for r in all_rows if r["company"] in peers]
-        peer_scope = "sector peers" if len(sector_rows) >= 3 else "NIFTY 50 constituents"
-        peer_rows = sector_rows if len(sector_rows) >= 3 else all_rows
+        peer_scope = "industry peers & competitors" if len(sector_rows) >= 2 else "NIFTY 50 constituents"
+        peer_rows = sector_rows if len(sector_rows) >= 2 else all_rows
 
         for field_key, field_label in BENCH_METRICS:
             vals = []

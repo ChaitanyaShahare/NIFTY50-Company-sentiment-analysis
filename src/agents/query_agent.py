@@ -235,12 +235,28 @@ def get_benchmarks(year) -> Dict:
 
 
 def list_sector_peers(company: str) -> Dict:
-    """(company) The company's sector, statement template and NIFTY 50 sector peers."""
+    """(company) The company's industry, statement template, sector peers, direct competitors, and online peer profiles."""
     c = config.resolve_company(company)
     if not c:
         return _no_data(company)
-    return {"symbol": c.symbol, "company": c.display, "sector": c.sector, "template": c.template,
-            "peer_group": c.peer_group, "peers": config.sector_peers(c.symbol), "notes": c.notes}
+    comp = config.competition_peers(c.symbol)
+    out = {
+        "symbol": c.symbol, "company": c.display, "sector": c.sector, "industry": comp["industry"],
+        "template": c.template, "peer_group": c.peer_group, "direct_competitors": comp["direct_competitors"],
+        "peers": config.sector_peers(c.symbol), "notes": c.notes,
+    }
+    try:
+        with _conn() as conn:
+            rows = conn.execute(
+                "SELECT peer_symbol, peer_name, relation, industry, market_cap_cr, trailing_pe, "
+                "price_to_book, roe_pct, competitive_summary FROM peer_competitors WHERE target_company=?",
+                (c.symbol,),
+            ).fetchall()
+            if rows:
+                out["online_peers"] = [dict(r) for r in rows]
+    except sqlite3.OperationalError:
+        pass
+    return out
 
 
 def search_large_changes(metric: str = "net_income_yoy_pct", min_abs_pct: float = 50.0,

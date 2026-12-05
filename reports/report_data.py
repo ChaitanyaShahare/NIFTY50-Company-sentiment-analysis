@@ -172,9 +172,56 @@ def kind_of(field: str) -> str:
     return "money"
 
 
+def load_peer_competition(company: str, peers_dir: Optional[Path] = None) -> dict:
+    """
+    Load discovered industry peers, direct competitors, annual metrics, quarterly
+    metrics, and online intelligence for `company` (knowledge.db first, JSON cache fallback).
+    """
+    comp_rows = _rows(
+        "SELECT * FROM peer_competitors WHERE target_company=? ORDER BY priority_order, peer_symbol",
+        (company,),
+    )
+    if comp_rows:
+        peers = []
+        for r in comp_rows:
+            psym = r["peer_symbol"]
+            ann_rows = _rows("SELECT * FROM peer_financials WHERE peer_symbol=? ORDER BY year", (psym,))
+            q_rows = _rows("SELECT * FROM peer_quarterly WHERE peer_symbol=? ORDER BY fy_end, quarter", (psym,))
+            peers.append({
+                "symbol": psym,
+                "name": r.get("peer_name") or psym,
+                "relation": r.get("relation") or "industry_peer",
+                "industry": r.get("industry") or "",
+                "sector": r.get("sector") or "",
+                "in_universe": bool(r.get("in_universe")),
+                "rationale": r.get("rationale") or "",
+                "market_data": {
+                    "market_cap_cr": r.get("market_cap_cr"),
+                    "current_price": r.get("current_price"),
+                    "trailing_pe": r.get("trailing_pe"),
+                    "price_to_book": r.get("price_to_book"),
+                    "roe_pct": r.get("roe_pct"),
+                    "roa_pct": r.get("roa_pct"),
+                },
+                "annual_metrics": {str(ar["year"]): ar for ar in ann_rows},
+                "quarterly_metrics": q_rows,
+                "competitive_summary": r.get("competitive_summary") or "",
+                "recent_developments": _json(r.get("recent_developments")) or [],
+                "sources": _json(r.get("sources")) or [],
+                "updated_at": r.get("updated_at") or "",
+            })
+        return {
+            "company": company,
+            "industry": comp_rows[0].get("industry") or config.industry_for(company),
+            "peers": peers,
+        }
+    from src.market.peers import load_peer_cache
+    return load_peer_cache(company, peers_dir=peers_dir) or {"company": company, "industry": config.industry_for(company), "peers": []}
+
+
 __all__ = ["config", "fy_label", "fv", "kind_of", "num", "load_financials", "load_trend_flags",
            "load_triggers", "load_signals", "load_kpis", "load_standalone", "load_nlp",
-           "load_agent_output", "load_segments", "REPORTS_OUT"]
+           "load_agent_output", "load_segments", "load_peer_competition", "REPORTS_OUT"]
 
 
 def load_price_moves(company: str, as_of: Optional[str] = None, n: int = 8) -> List[dict]:

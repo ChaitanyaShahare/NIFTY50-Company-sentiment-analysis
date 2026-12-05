@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 from xml.sax.saxutils import escape
@@ -32,17 +31,16 @@ for _p in (ROOT, ROOT / "reports"):
         sys.path.insert(0, str(_p))
 
 import generate_pdf_report as g  # noqa: E402
-from generate_pdf_report import (AMBER, BLUE, CW, FONT, FONT_B, GREEN, INK, LAV, MB, ML, MR, MT,  # noqa: E402
-                                 MUTED, PAGE_H, PAGE_W, RED, P, Pm, _c, _clean, _grid, _head, _img,
-                                 _kpi_row, plt)
+from generate_pdf_report import (AMBER, BLUE, CW, GREEN, LAV, MUTED, RED, P, Pm, _clean, _grid,  # noqa: E402
+                                 _head, _img, _kpi_row, plt)
 from reportlab.lib import colors  # noqa: E402
-from reportlab.lib.pagesizes import A4  # noqa: E402
 from reportlab.lib.units import mm  # noqa: E402
-from reportlab.platypus import BaseDocTemplate, Frame, NextPageTemplate, PageBreak, PageTemplate, Spacer  # noqa: E402
+from reportlab.platypus import Spacer  # noqa: E402
 
 from src import config  # noqa: E402
 from src.common.fiscal import Period, parse_period_key  # noqa: E402
 from src.quarterly import store  # noqa: E402
+from src.quarterly.runner import WINDOW, latest_ended_quarter, window  # noqa: E402
 from src.quarterly.sentiment import GROUP_LABEL, GROUP_WEIGHTS, PART_LABEL  # noqa: E402
 
 DOC_LABEL = {"earnings_call": "Earnings-call transcript", "press_release": "Results press release",
@@ -169,6 +167,8 @@ def ch_topics(topics: List[Dict]):
 
 def pg_headline(company, period: Period, q: Dict, hist: List[Dict]) -> list:
     t = q["tone"]
+    missing = q.get("missing_groups") or []
+    cov_full = t.get("coverage") == "full" and not missing
     s = _head(f"Sentiment in {period.label}")
     s.append(_kpi_row([
         ("Combined tone", f"{_tone(t['net_tone'])}", None if t["net_tone"] is None else t["net_tone"] >= 0),
@@ -176,15 +176,15 @@ def pg_headline(company, period: Period, q: Dict, hist: List[Dict]) -> list:
          None if t.get("change_qoq") is None else t["change_qoq"] >= 0),
         ("Uncertainty words / 1,000", "—" if t.get("uncertainty_per_1k") is None else f"{t['uncertainty_per_1k']:.1f}",
          None),
-        ("Coverage", "3 of 3 sources" if t["coverage"] == "full" else f"{3 - len(q['missing_groups'])} of 3 sources",
-         None if t["coverage"] == "full" else False),
+        ("Coverage", "3 of 3 sources" if cov_full else f"{3 - len(missing)} of 3 sources",
+         None if cov_full else False),
     ]))
     s.append(Spacer(1, 6))
     s.append(Pm(f"Overall, management's tone this quarter was <b>{_tone_word(t['net_tone'])}</b>"
                 + (f", {'more' if t['change_qoq'] > 0 else 'less'} positive than in the previous quarter "
                    f"({_tone(t.get('previous_net_tone'))})." if t.get("change_qoq") not in (None, 0) else ".")
-                + (" Missing: " + escape(", ".join(q["missing_groups"])) + "; their weight was shared among the "
-                   "other sources." if q["missing_groups"] else ""), "body"))
+                + (" Missing: " + escape(", ".join(missing)) + "; their weight was shared among the "
+                   "other sources." if missing else ""), "body"))
     if q.get("summary"):
         s.append(P("Summary", "h3"))
         s.append(P(_clean(q["summary"]), "body"))
@@ -257,11 +257,11 @@ def _quotes(title: str, items: List[str], color: str) -> list:
     return out
 
 
-def pg_call(q: Dict) -> list:
+def pg_call(q: Dict, period: Optional[Period] = None) -> list:
     call = next((d for d in q["documents"] if d["doc_type"] == "earnings_call"), None)
     if not call:
         return []
-    s = _head("Earnings call")
+    s = _head(f"Earnings call — {period.label}" if period else "Earnings call", toc_level=1)
     info = q.get("transcript") or {}
     if info.get("structured"):
         s.append(P(f"Speaker turns found: {info.get('management_speakers', 0)} management speakers and "
@@ -296,11 +296,11 @@ def pg_call(q: Dict) -> list:
     return s
 
 
-def pg_topics(q: Dict) -> list:
+def pg_topics(q: Dict, period: Optional[Period] = None) -> list:
     topics = q.get("topics") or []
     if not topics:
         return []
-    s = _head("Topics")
+    s = _head(f"Topics — {period.label}" if period else "Topics", toc_level=1)
     img = ch_topics(topics)
     if img:
         s.append(img)
@@ -341,35 +341,129 @@ def ch_peers(rows: List[Dict], symbol: str):
     return _img(fig)
 
 
-def pg_peers(company, period: Period) -> list:
-    """How the quarter's tone compares with the other companies analysed for the same quarter."""
+def _ch_peer_quarter_bars(rows: List[Dict], symbol: str, label: str):
+    """Compare quarterly return % and core profit YoY % across peers & competitors when tone covers < 2 firms."""
+    pts = [r for r in rows if r.get("return_pct") is not None or r.get("core_profit_yoy_pct") is not None]
+    if len(pts) < 2:
+        return None
+    pts = list(reversed(pts))
+    syms = [f"{r['company']}*" if r["company"] == symbol else r["company"] for r in pts]
+    fig, ax = plt.subplots(figsize=(7.2, 0.34 * len(pts) + 1.0))
+    y = list(range(len(pts)))
+    h = 0.36
+    rets = [r.get("return_pct") or 0 for r in pts]
+    gros = [r.get("core_profit_yoy_pct") or 0 for r in pts]
+    ax.barh([k + h / 2 for k in y], rets, height=h, color=g.BLUE, label="Quarter share return %")
+    ax.barh([k - h / 2 for k in y], gros, height=h, color=g.TEAL, label="PAT / core profit YoY %")
+    ax.axvline(0, color="#94A3B8", lw=0.7)
+    ax.set_yticks(y)
+    ax.set_yticklabels(syms)
+    ax.set_xlabel("%")
+    ax.grid(axis="x", color="#E2E8F0", lw=0.5)
+    ax.legend(loc="best", fontsize=6.5, frameon=False, ncol=2)
+    ax.set_title(f"{symbol} vs industry peers & competition — {label}", loc="left", fontweight="bold")
+    fig.tight_layout()
+    return _img(fig)
+
+
+def pg_peers(company, period: Period, rec: Optional[Dict] = None,
+             peer_bundle: Optional[dict] = None) -> list:
+    """How the quarter's tone, results & share return compare with peers and direct competition."""
+    from src.quarterly import store as qstore
     from src.quarterly import views
-    rows = views.peers(period)
-    if len(rows) < 2:
+    local_rows = views.peers(period)
+    by_sym: Dict[str, Dict] = {r["company"]: dict(r, _role="Target" if r["company"] == company.symbol else "Analysed peer",
+                                                   _source="Local filings") for r in local_rows}
+    if company.symbol not in by_sym:
+        own_rec = rec or qstore.load_record(company.symbol, period)
+        own = views.summary(own_rec) if own_rec else None
+        if own:
+            own["_role"] = "Target"
+            own["_source"] = "Local filings"
+            by_sym[company.symbol] = own
+
+    pb = peer_bundle if peer_bundle is not None else g.rd.load_peer_competition(company.symbol)
+    for p in (pb.get("peers") or []):
+        psym = p.get("symbol")
+        if not psym or psym == company.symbol:
+            continue
+        qm = next((q for q in (p.get("quarterly_metrics") or []) if q.get("period") == period.key), None)
+        md = p.get("market_data") or {}
+        if psym in by_sym:
+            by_sym[psym]["_role"] = "Direct competitor" if p.get("relation") == "direct_competitor" else "Industry peer"
+            continue
+        if qm or md.get("market_cap_cr") is not None:
+            by_sym[psym] = {
+                "company": psym,
+                "_role": "Direct competitor" if p.get("relation") == "direct_competitor" else "Industry peer",
+                "net_tone": (qm or {}).get("tone_score"),
+                "change_qoq": None,
+                "release_minus_call": None,
+                "answers_minus_remarks": None,
+                "top_line_yoy_pct": (qm or {}).get("top_line_yoy_pct"),
+                "core_profit_yoy_pct": (qm or {}).get("core_profit_yoy_pct"),
+                "return_pct": (qm or {}).get("return_pct"),
+                "nim_pct": (qm or {}).get("nim_pct"),
+                "net_margin_pct": (qm or {}).get("net_margin_pct"),
+                "flags": [],
+                "n_flags": 0,
+                "_source": (qm or {}).get("source") or "Online peer data",
+                "_tone_note": (qm or {}).get("tone_summary") or "",
+            }
+
+    if len(by_sym) < 2:
         return []
-    s = _head(f"Peers in {period.label}")
-    img = ch_peers(rows, company.symbol)
-    if img:
-        s.append(img)
-    t = [[P(h, "th") for h in ("Rank", "Company", "Net tone", "Change", "Release − call", "Answers − remarks",
-                               "Core profit YoY", "Signals")]]
+
+    rows = sorted(
+        by_sym.values(),
+        key=lambda r: (
+            0 if r["company"] == company.symbol else (1 if r.get("_role") == "Direct competitor" else 2),
+            -(r["net_tone"] if r.get("net_tone") is not None else -9.0),
+            r["company"],
+        ),
+    )
+    ind_lbl = pb.get("industry") or config.industry_for(company.symbol) or company.peer_group
+    s = _head(f"Peers & competition in {period.label}", toc_level=1)
+    tone_rows = [r for r in rows if r.get("net_tone") is not None]
+    if len(tone_rows) >= 2 and all(r.get("_source") == "Local filings" for r in tone_rows):
+        img = ch_peers(sorted(tone_rows, key=lambda r: -r["net_tone"]), company.symbol)
+        if img:
+            s.append(img)
+    else:
+        img = _ch_peer_quarter_bars(rows, company.symbol, period.label)
+        if img:
+            s.append(img)
+
+    t = [[P(h, "th") for h in ("Company", "Role", "Net tone", "Qtr return", "Top line YoY",
+                               "Core profit YoY", "NIM / Margin", "Signals / Source")]]
     me = None
     for i, r in enumerate(rows, 1):
         if r["company"] == company.symbol:
             me = i
-        t.append([P(r.get("peer_rank") or i, "td"), P(r["company"], "tdl"), P(_tone(r["net_tone"]), "td"),
-                  P(_tone(r.get("change_qoq")), "td"), P(_tone(r.get("release_minus_call")), "td"),
-                  P(_tone(r.get("answers_minus_remarks")), "td"), P(_pct(r.get("core_profit_yoy_pct")), "td"),
-                  P(", ".join(f.replace("_", " ") for f in r.get("flags") or []) or "—", "tdt")])
-    grid = _grid(t, [12 * mm, 24 * mm, 16 * mm, 16 * mm, 20 * mm, 22 * mm, 22 * mm, CW - 132 * mm])
+        sig = ", ".join(f.replace("_", " ") for f in r.get("flags") or [])
+        src = sig or r.get("_source") or "—"
+        margin_v = r.get("nim_pct") if company.template in ("bank", "nbfc") and r.get("nim_pct") is not None else r.get("net_margin_pct")
+        t.append([
+            P(r["company"], "tdl"),
+            P(r.get("_role", "Peer"), "tdt"),
+            P(_tone(r.get("net_tone")), "td"),
+            P(_pct(r.get("return_pct")), "td"),
+            P(_pct(r.get("top_line_yoy_pct")), "td"),
+            P(_pct(r.get("core_profit_yoy_pct")), "td"),
+            P(_pct(margin_v), "td"),
+            P(src[:60], "tdt"),
+        ])
+    grid = _grid(t, [22 * mm, 24 * mm, 15 * mm, 17 * mm, 20 * mm, 22 * mm, 19 * mm, CW - 139 * mm])
     if me:
         from reportlab.platypus import TableStyle
         grid.setStyle(TableStyle([("BACKGROUND", (0, me), (-1, me), colors.HexColor("#DBEAFE"))]))
     s.append(grid)
-    s.append(P("The table lists every company analysed for this quarter; peer rank uses the company's sector "
-               "peer group once at least 4 sector peers have data, otherwise all analysed companies. Tone gaps use "
-               "the call, so a company without a call shows —. Core profit growth is comparable growth from the XBRL "
-               "filing; signals are explained on each company's own report.", "small"))
+    s.append(P(f"Industry focus: {ind_lbl}. Local filings supply XBRL growth and FinBERT tone for {company.symbol}; "
+               "peers and direct competitors without local filings are enriched from Yahoo Finance (<SYMBOL>.NS) "
+               "and online financial search for the matching quarter.", "small"))
+    notes = [f"{r['company']}: {_clean(r['_tone_note'])}" for r in rows if r.get("_tone_note")]
+    for n in notes[:4]:
+        s.append(P(n, "small"))
     return s
 
 
@@ -379,7 +473,7 @@ def pg_results_and_price(company, period: Period, q: Dict, rec: Dict) -> list:
     pr = rec.get("price") or {}
     if not r and not mv:
         return []
-    s = _head("Results and share price")
+    s = _head(f"Results and share price — {period.label}", toc_level=1)
     if r:
         cur, ly, pq = r.get("this_quarter") or {}, r.get("same_quarter_last_year") or {}, r.get("previous_quarter") or {}
         fields = [("revenue", "Revenue"), ("profit_before_tax", "Profit before tax"), ("net_income", "Profit after tax")]
@@ -506,53 +600,90 @@ def pg_method(q: Dict) -> list:
     return s
 
 
-def _draw_cover(canvas, doc, company, period: Period, q: Dict) -> None:
-    accent = g._sector_color(company)
-    canvas.saveState()
-    canvas.setFillColor(_c("#0B1220"))
-    canvas.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1)
-    canvas.setFillColor(_c(accent))
-    canvas.rect(0, PAGE_H * 0.58, PAGE_W, 6 * mm, stroke=0, fill=1)
-    canvas.setFillColor(colors.white)
-    canvas.setFont(FONT, 10)
-    canvas.drawString(ML, PAGE_H - 30 * mm, "NIFTY 50 · QUARTERLY SENTIMENT")
-    canvas.setFont(FONT_B, 26)
-    canvas.drawString(ML, PAGE_H * 0.58 + 20 * mm, company.name[:38])
-    canvas.setFont(FONT, 12)
-    canvas.drawString(ML, PAGE_H * 0.58 + 11 * mm, f"NSE: {company.symbol}  ·  {period.label}")
-    canvas.setFont(FONT, 9.5)
-    y = PAGE_H * 0.58 - 14 * mm
-    t = q["tone"]
-    lines = [f"Combined tone: {_tone(t['net_tone'])} ({_tone_word(t['net_tone'])})",
-             "Sources: " + ", ".join(sorted({DOC_LABEL[d['doc_type']] for d in q['documents']})),
-             f"Coverage: {'all three source groups' if t['coverage'] == 'full' else 'partial'}"]
-    for line in lines:
-        canvas.drawString(ML, y, line[:110])
-        y -= 6.5 * mm
-    canvas.setFont(FONT, 7.5)
-    canvas.setFillColor(_c("#94A3B8"))
-    canvas.drawString(ML, 18 * mm, f"Generated {datetime.now():%d %B %Y} from the company's quarterly disclosures. "
-                                   "Analysis only — not investment advice.")
-    canvas.restoreState()
+def analysed_quarter_records(symbol: str, upto: Optional[Period] = None,
+                             n: int = WINDOW) -> List[tuple]:
+    """[(Period, record)] for analysed quarters in the 8-quarter window ending at `upto`, newest first."""
+    recs = store.company_records(symbol)
+    if not recs:
+        return []
+    if upto is None:
+        doc_periods = [parse_period_key(r["period"]) for r in recs
+                       if ((r.get("quarterly") or {}).get("documents"))]
+        all_periods = [parse_period_key(r["period"]) for r in recs if r.get("period")]
+        upto = max(doc_periods or all_periods, default=None) or latest_ended_quarter()
+    by_key = {r["period"]: r for r in recs if ((r.get("quarterly") or {}).get("documents"))}
+    out = []
+    for p in reversed(window(upto, n)):
+        rec = by_key.get(p.key)
+        if rec:
+            out.append((p, rec))
+    return out
 
 
-def _deco(company, period: Period):
-    def draw(canvas, doc):
-        canvas.saveState()
-        canvas.setStrokeColor(_c(g._sector_color(company)))
-        canvas.setLineWidth(1.2)
-        canvas.line(ML, PAGE_H - 15 * mm, PAGE_W - MR, PAGE_H - 15 * mm)
-        canvas.setFont(FONT_B, 8)
-        canvas.setFillColor(_c(INK))
-        canvas.drawString(ML, PAGE_H - 13 * mm, f"{company.name} (NSE: {company.symbol})")
-        canvas.setFont(FONT, 7.5)
-        canvas.setFillColor(_c(MUTED))
-        canvas.drawRightString(PAGE_W - MR, PAGE_H - 13 * mm, f"Quarterly sentiment · {period.label}")
-        canvas.line(ML, 14 * mm, PAGE_W - MR, 14 * mm)
-        canvas.drawString(ML, 10 * mm, "Source: company quarterly disclosures. Not investment advice.")
-        canvas.drawRightString(PAGE_W - MR, 10 * mm, f"Page {doc.page}")
-        canvas.restoreState()
-    return draw
+def quarterly_detail_sections(company, q_records: List[tuple],
+                              peer_bundle: Optional[dict] = None) -> List[list]:
+    """Per-quarter headline, call, topics, peers & competition, and results sections across the 8Q window."""
+    sections: List[list] = []
+    pb = peer_bundle if peer_bundle is not None else g.rd.load_peer_competition(company.symbol)
+    for period, rec in q_records:
+        q = rec.get("quarterly") or {}
+        if not q.get("documents"):
+            continue
+        sections.extend([
+            pg_headline(company, period, q, _history(company.symbol, period)),
+            pg_call(q, period=period),
+            pg_topics(q, period=period),
+            pg_peers(company, period, rec=rec, peer_bundle=pb),
+            pg_results_and_price(company, period, q, rec),
+        ])
+    return [sec for sec in sections if sec]
+
+
+def pg_quarterly_documents(q_records: List[tuple]) -> list:
+    """Consolidated table of quarterly documents analysed across the 8-quarter window."""
+    if not q_records:
+        return []
+    s = _head("Quarterly documents and scoring method", MUTED)
+    rows = [[P(h, "th") for h in ("Quarter", "Document", "File", "Pages", "Characters")]]
+    excluded: List[str] = []
+    methods = set()
+    llm_any = False
+    for period, rec in q_records:
+        q = rec.get("quarterly") or {}
+        tone = q.get("tone") or {}
+        if tone.get("method"):
+            methods.add(tone["method"])
+        llm_any = llm_any or bool(q.get("llm_used"))
+        for d in q.get("documents") or []:
+            doc_label = DOC_LABEL.get(d.get("doc_type", ""), d.get("doc_type", "—"))
+            rows.append([
+                P(g._qshort(period.key), "tdl"),
+                P(doc_label, "tdt"),
+                P(d.get("file", "—"), "tdt"),
+                P(d.get("pages", "—"), "td"),
+                P(f"{d['chars']:,}" if d.get("chars") is not None else "—", "td"),
+            ])
+            if d.get("in_combined") is False and d.get("excluded_reason"):
+                excluded.append(f"{g._qshort(period.key)} {doc_label} "
+                                f"{d.get('file', '—')}: {d['excluded_reason']}; scored and shown, but excluded from combined tone.")
+    s.append(_grid(rows, [20 * mm, 38 * mm, CW - 103 * mm, 18 * mm, 27 * mm], header_color=MUTED))
+    s.append(Spacer(1, 6))
+    method_str = ", ".join(sorted(methods)) or "FinBERT"
+    notes = [
+        f"Quarterly tone: sentences scored with {method_str}. Net tone = (positive − negative) / "
+        "(positive + negative), confidence-weighted, from −1 to +1.",
+        "Combined tone: weighted mean of source groups — "
+        + ", ".join(f"{GROUP_LABEL[k]} {GROUP_WEIGHTS[k]:.0%}" for k in GROUP_WEIGHTS)
+        + ". Missing groups are reweighted proportionally. For earnings calls, management remarks and answers "
+        "count; analyst questions are shown for context only.",
+        *excluded,
+        "Uncertainty: hedging words (uncertain, headwinds, cautious, may, could, …) per 1,000 words.",
+        "Topics, summary and fallback figures: Gemini from the documents only; each topic carries a supporting quote."
+        if llm_any else "Topics, summary and fallback figures require Gemini (GEMINI_API_KEY); skipped when disabled.",
+    ]
+    for line in notes:
+        s.append(P(line, "small"))
+    return s
 
 
 def build_sentiment_pdf(symbol: str, period: Period, out_path: Optional[Path] = None) -> Path:
@@ -564,29 +695,19 @@ def build_sentiment_pdf(symbol: str, period: Period, out_path: Optional[Path] = 
     if not q.get("documents"):
         raise ValueError(f"No document analysis on file for {symbol} {period.key}; "
                          "run scripts/run/run_company_sentiment.py first.")
+    import report_data as rd  # noqa: E402
     out_path = out_path or config.REPORTS_OUT_DIR / period.key / f"{symbol}_sentiment_{period.key}.pdf"
-    story: list = [NextPageTemplate("body"), PageBreak()]
-    first = True
-    for sec in (pg_headline(company, period, q, _history(symbol, period)), pg_call(q), pg_topics(q),
-                pg_peers(company, period), pg_results_and_price(company, period, q, rec), pg_method(q)):
-        if not sec:
-            continue
-        if not first:
-            story.append(PageBreak())
-        story += sec
-        first = False
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    doc = BaseDocTemplate(str(out_path), pagesize=A4, leftMargin=ML, rightMargin=MR, topMargin=MT, bottomMargin=MB,
-                          title=f"{company.name} — quarterly sentiment {period.label}", author=g.AUTHOR,
-                          subject="NIFTY 50 quarterly sentiment", creator="NIFTY 50 annual report analysis pipeline")
-    cover = Frame(0, 0, PAGE_W, PAGE_H, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
-    body = Frame(ML, MB, CW, PAGE_H - MT - MB, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
-    doc.addPageTemplates([
-        PageTemplate(id="cover", frames=[cover], onPage=lambda c, d: _draw_cover(c, d, company, period, q)),
-        PageTemplate(id="body", frames=[body], onPage=_deco(company, period)),
-    ])
-    doc.build(story)
-    return out_path
+    return g.build_company_pdf(
+        symbol,
+        rd.load_financials(),
+        rd.load_triggers(),
+        out_path,
+        nlp_all=rd.load_nlp(),
+        trend_all=rd.load_trend_flags(),
+        seg_all=rd.load_segments(),
+        as_of=period,
+        cover_tag="NIFTY 50 · QUARTERLY SENTIMENT & COMPANY ANALYSIS",
+    )
 
 
 def main(argv=None) -> None:

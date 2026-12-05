@@ -38,6 +38,7 @@ QUARTERLY_RECORDS_DIR = QUARTERLY_DIR / "records"  # <SYMBOL>_FY<yyyy>Q<n>.json,
 QUARTERLY_XBRL_DIR = QUARTERLY_DIR / "xbrl"        # <SYMBOL>/FY<yyyy>Q<n>_results_xbrl_<basis>.xml (NSE filings)
 QUARTERLY_FINANCIALS_DIR = QUARTERLY_DIR / "financials"  # <SYMBOL>_FY<yyyy>Q<n>.json, figures read from XBRL
 OUTPUT_DIR = DATA_DIR / "output"
+PEERS_DIR = DATA_DIR / "peers"                     # <SYMBOL>_peers.json (discovered industry peers & online data)
 # Drop folder for one company's quarterly documents: inbox/<SYMBOL>/ (see inbox/README.md)
 INBOX_DIR = Path(os.getenv("FINSENT_INBOX_DIR", ROOT_DIR / "inbox")).resolve()
 AGENT_OUTPUT_DIR = OUTPUT_DIR / "agent_runs"
@@ -164,13 +165,131 @@ def resolve_company(query: str) -> Optional[Company]:
     return hits[0] if len(hits) == 1 else None
 
 
+# Fine-grained Indian industry labels inside broader `peer_group` buckets, plus ordered direct
+# industry competitors where peer_group alone mixes distinct business models.
+SUB_INDUSTRY: Dict[str, str] = {
+    "HDFCBANK": "Private Sector Banks",
+    "ICICIBANK": "Private Sector Banks",
+    "AXISBANK": "Private Sector Banks",
+    "KOTAKBANK": "Private Sector Banks",
+    "SBIN": "Public Sector Banks",
+    "BAJFINANCE": "Consumer & Retail NBFCs",
+    "SHRIRAMFIN": "Commercial & Vehicle NBFCs",
+    "BAJAJFINSV": "Financial Services Holdings",
+    "JIOFIN": "Financial Services & Digital Lending",
+    "BSE": "Capital Markets & Exchanges",
+    "HDFCLIFE": "Life Insurance",
+    "SBILIFE": "Life Insurance",
+    "TCS": "IT Services & Consulting",
+    "INFY": "IT Services & Consulting",
+    "HCLTECH": "IT Services & Consulting",
+    "TECHM": "IT Services & Consulting",
+    "SUNPHARMA": "Pharmaceuticals",
+    "CIPLA": "Pharmaceuticals",
+    "DRREDDY": "Pharmaceuticals",
+    "APOLLOHOSP": "Hospitals & Healthcare Services",
+    "MAXHEALTH": "Hospitals & Healthcare Services",
+    "HINDUNILVR": "Fast Moving Consumer Goods",
+    "ITC": "Fast Moving Consumer Goods",
+    "NESTLEIND": "Packaged Foods & Beverages",
+    "TATACONSUM": "Packaged Foods & Beverages",
+    "ASIANPAINT": "Paints & Coatings",
+    "ETERNAL": "Online Food Delivery & Quick Commerce",
+    "TITAN": "Jewellery, Watches & Lifestyle",
+    "TRENT": "Apparel & Fashion Retail",
+    "MARUTI": "Passenger & Utility Vehicles",
+    "M&M": "Passenger & Utility Vehicles",
+    "TMPV": "Passenger & Utility Vehicles",
+    "BAJAJ-AUTO": "Two & Three Wheelers",
+    "EICHERMOT": "Two & Three Wheelers",
+    "TATASTEEL": "Integrated Steel",
+    "JSWSTEEL": "Integrated Steel",
+    "HINDALCO": "Aluminium & Non-Ferrous Metals",
+    "ADANIENT": "Diversified Infrastructure & Commodities",
+    "RELIANCE": "Integrated Oil, Retail & Digital Services",
+    "ONGC": "Upstream Oil & Gas",
+    "COALINDIA": "Coal & Mining",
+    "NTPC": "Power Generation",
+    "POWERGRID": "Power Transmission",
+    "ULTRACEMCO": "Cement & Building Materials",
+    "GRASIM": "Cement, Textiles & Building Materials",
+    "LT": "Engineering & Construction",
+    "BEL": "Defence & Aerospace Electronics",
+    "ADANIPORTS": "Ports & Marine Infrastructure",
+    "INDIGO": "Airlines & Aviation",
+    "BHARTIARTL": "Telecom Operators",
+}
+
+DIRECT_COMPETITORS: Dict[str, tuple] = {
+    "HDFCBANK": ("ICICIBANK", "AXISBANK", "KOTAKBANK"),
+    "ICICIBANK": ("HDFCBANK", "AXISBANK", "KOTAKBANK"),
+    "AXISBANK": ("HDFCBANK", "ICICIBANK", "KOTAKBANK"),
+    "KOTAKBANK": ("HDFCBANK", "ICICIBANK", "AXISBANK"),
+    "SBIN": ("HDFCBANK", "ICICIBANK", "AXISBANK"),
+    "TCS": ("INFY", "HCLTECH", "TECHM"),
+    "INFY": ("TCS", "HCLTECH", "TECHM"),
+    "HCLTECH": ("TCS", "INFY", "TECHM"),
+    "TECHM": ("INFY", "TCS", "HCLTECH"),
+    "BAJFINANCE": ("SHRIRAMFIN", "BAJAJFINSV", "JIOFIN"),
+    "SBILIFE": ("HDFCLIFE",),
+    "HDFCLIFE": ("SBILIFE",),
+    "SUNPHARMA": ("CIPLA", "DRREDDY"),
+    "ITC": ("HINDUNILVR", "NESTLEIND", "TATACONSUM"),
+    "TATASTEEL": ("JSWSTEEL", "HINDALCO", "ADANIENT"),
+    "MARUTI": ("M&M", "TMPV", "BAJAJ-AUTO", "EICHERMOT"),
+    "ULTRACEMCO": ("GRASIM",),
+    "LT": ("BEL",),
+    "NTPC": ("POWERGRID",),
+    "RELIANCE": ("ONGC", "COALINDIA"),
+}
+
+
+def industry_for(symbol: str) -> str:
+    """Fine-grained Indian industry label for `symbol`, falling back to NSE sector."""
+    c = get_company(symbol)
+    return SUB_INDUSTRY.get(symbol) or (c.sector if c else "")
+
+
 def sector_peers(symbol: str) -> List[str]:
-    """Other configured companies in the same peer group (NIFTY 50 and any added ones)."""
+    """Other configured companies in the same industry / peer group, ordered by direct competitive relevance."""
     uni = load_universe()
     c = uni.get(symbol)
     if not c:
         return []
-    return sorted(s for s, o in uni.items() if o.peer_group == c.peer_group and s != symbol)
+    priority = [s for s in DIRECT_COMPETITORS.get(symbol, ()) if s in uni and s != symbol]
+    ind = industry_for(symbol)
+    same_ind = sorted(
+        s for s, o in uni.items()
+        if s != symbol and s not in priority and o.peer_group == c.peer_group and industry_for(s) == ind
+    )
+    same_grp = sorted(
+        s for s, o in uni.items()
+        if s != symbol and s not in priority and s not in same_ind and o.peer_group == c.peer_group
+    )
+    return priority + same_ind + same_grp
+
+
+def competition_peers(symbol: str) -> Dict[str, object]:
+    """Structured industry peer group & direct competition selection for `symbol`."""
+    uni = load_universe()
+    c = uni.get(symbol)
+    if not c:
+        return {"symbol": symbol, "industry": "", "peer_group": "", "direct_competitors": [], "sector_peers": []}
+    ind = industry_for(symbol)
+    all_peers = sector_peers(symbol)
+    explicit = [s for s in DIRECT_COMPETITORS.get(symbol, ()) if s in uni and s != symbol]
+    if explicit:
+        direct = explicit
+    else:
+        same_ind = [s for s in all_peers if industry_for(s) == ind]
+        direct = same_ind or all_peers
+    return {
+        "symbol": symbol,
+        "industry": ind,
+        "peer_group": c.peer_group,
+        "direct_competitors": direct,
+        "sector_peers": all_peers,
+    }
 
 
 def template_for(symbol: str) -> str:

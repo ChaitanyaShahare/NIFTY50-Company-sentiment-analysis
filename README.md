@@ -123,12 +123,15 @@ python scripts/run/run_download.py --list --pilot --quarterly
 python scripts/run/run_download.py --pilot --quarterly
 python scripts/run/run_download.py --pilot --xbrl
 
-# 3. Run incremental quarterly sentiment + XBRL + signals + price moves + PDFs
+# 3. Fetch industry peers & direct competition online (e.g., HDFCBANK -> ICICIBANK, AXISBANK, KOTAKBANK, SBIN)
+python scripts/run/run_peers.py --company HDFCBANK
+
+# 4. Run incremental quarterly sentiment + XBRL + signals + price moves + unified PDFs
 python scripts/run/run_quarterly.py
 # Check status without modifying anything:
 # python scripts/run/run_quarterly.py --status
 
-# 4. Launch the Streamlit dashboard or ask the Query Agent
+# 5. Launch the Streamlit dashboard or ask the Query Agent
 streamlit run app/streamlit_app.py
 python scripts/run/run_query.py "Which companies turned more cautious on margins in Q2 FY27?"
 ```
@@ -163,10 +166,10 @@ pytest -q                                  # offline test suite (no API keys or 
 | `src/quarterly/financials.py` | Parses NSE XBRL files, computes comparable top-line/core-profit growth, and cross-checks Gemini figures (`>1%` diff flagged). |
 | `src/quarterly/flags.py` | Deterministic quarterly signal rules and sector-aware peer ranks. |
 | `src/quarterly/store.py`, `views.py` | Append-only JSON store (`data/quarterly/records/`) and flat `quarterly_tone` views. |
-| `src/market/prices.py`, `moves.py` | User CSV / Yahoo Finance price loader, quarterly drawdown/volatility stats, driver classification, and evidence-cited move explanations. |
+| `src/market/prices.py`, `moves.py`, `peers.py` | User CSV / Yahoo Finance price loader, move attribution, industry peer & direct competition selector, and online peer/news fetcher (`data/peers/`). |
 | `src/knowledge/db_builder.py`, `src/analysis/trend_analyzer.py` | Builds SQLite `knowledge.db` (annual + quarterly tables) and computes annual YoY triggers & ratios. |
 | `src/agents/graph_design.py`, `query_agent.py` | LangGraph 8-node trigger-year workflow and 12-tool ReAct Q&A agent. |
-| `reports/` | PDF & HTML generators: `generate_sentiment_pdf.py`, `generate_pdf_report.py`, `generate_report.py`, `extract_segments.py`, `make_summary_pdf.py`, `report_data.py`. |
+| `reports/` | Unified PDF & HTML generators (`Table of index` after Page 2, 8Q sentiment + annual Ind AS + peer/competition context): `generate_sentiment_pdf.py`, `generate_pdf_report.py`, `generate_report.py`, `extract_segments.py`, `make_summary_pdf.py`, `report_data.py`. |
 | `app/streamlit_app.py` | 4-view Streamlit dashboard (*Company analysis*, *Quarterly tone*, *Sector peers & NIFTY 50*, *Ask the query agent*). |
 | `config/` | `nifty50.csv`, `companies_extra.csv`, `filings_manifest.csv`, `sentiment_overrides.csv`, `direction_terms.csv`, `benchmarks/`. |
 | `scripts/run/`, `scripts/dev/` | Stage CLI runners and audit/calibration tools (`audit_data.py`, `finbert_check.py`). |
@@ -210,7 +213,7 @@ pytest -q                                  # offline test suite (no API keys or 
    - Merge XBRL figures over Gemini figures (`apply_figures`), keeping Gemini's numbers in `results_gemini` and flagging `>1%` differences in `gemini_check`.
 5. **Signal Flagging (`flags.py`):** Recompute all 8 deterministic flags and peer ranks across the window without LLM calls.
 6. **Share-Price Attribution (`runner.py`, `moves.py`):** Fetch missing prices, compute quarterly return, max drawdown, annualized volatility, and top-3 daily moves, classify the move driver, build numbered evidence `[E1..En]`, and generate a 2–3 sentence explanation (Gemini or rule-based).
-7. **Persistence & Reporting (`store.py`, `generate_sentiment_pdf.py`, `generate_pdf_report.py`):** Save JSON records to `data/quarterly/records/`, initialize/update SQLite tables in `data/knowledge/knowledge.db`, render PDFs to `data/output/reports/<period>/` (and `.../latest/`), and archive inbox originals to `inbox/<SYMBOL>/_processed/<period>/`.
+7. **Persistence & Reporting (`store.py`, `peers.py`, `generate_sentiment_pdf.py`, `generate_pdf_report.py`):** Save JSON records to `data/quarterly/records/`, merge industry peer/competitor intelligence from `data/peers/`, initialize/update SQLite tables in `data/knowledge/knowledge.db`, render unified PDFs (cover, `About this report`, clickable `Table of index`, 8Q sentiment/peer details, and annual Ind AS sections) to `data/output/reports/<period>/` (and `.../latest/`), and archive inbox originals to `inbox/<SYMBOL>/_processed/<period>/`.
 
 ---
 

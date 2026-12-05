@@ -162,9 +162,23 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
         say(f"  To build: {sum(len(v) for v in todo.values())} company-quarters for {len(todo)} companies "
             f"({sum(len(v) for v in res.kept.values())} already on file)")
 
-        # 3. Prices for the companies, their sector peers and the index
+        # 3. Peers & competition selection (industry peers + direct competitors) + prices
         uni = config.load_universe()
-        peers = {c: [s for s in config.sector_peers(c) if s in uni] for c in todo}
+        from ..market import peers as pr_mod
+        peers: Dict[str, List[str]] = {}
+        for c in todo:
+            p_cache = pr_mod.load_peer_cache(c)
+            if fetch and not p_cache:
+                try:
+                    p_cache = pr_mod.sync_peer_data(
+                        c, periods=periods, refresh=refresh, use_online=True, use_llm=use_llm, verbose=verbose,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    res.notes.append(f"{c}: online peer sync failed ({exc})")
+                    p_cache = None
+            cached_syms = [p["symbol"] for p in (p_cache or {}).get("peers") or [] if p.get("symbol")]
+            cfg_syms = [s for s in config.sector_peers(c) if s in uni]
+            peers[c] = list(dict.fromkeys(cached_syms + cfg_syms))
         symbols = sorted(set(todo) | {s for v in peers.values() for s in v} | {px.INDEX})
         first = min(p for ps in todo.values() for p in ps)
         start = quarter_dates(*prev_quarter(first))[1] - timedelta(days=14)
@@ -239,6 +253,8 @@ def run_quarterly(target: Optional[Period] = None, companies: Optional[List[str]
             _ensure_db(conn)
             _insert_companies(conn)
         n = store.load_into_db(conn)
+        from ..market import peers as pr_mod
+        pr_mod.load_into_db(conn)
     say(f"  Knowledge base: {n} company-quarters in quarterly_price_moves")
     store.log_run({"run_at": datetime.now().isoformat(timespec="seconds"), "target": target.key,
                    "window": f"{periods[0].key}-{periods[-1].key}", "companies": len(companies),

@@ -33,6 +33,7 @@ data/extracted/
 data/financial/
 data/knowledge/
 data/output/
+data/peers/
 data/prices/
 data/quarterly/
 *.db

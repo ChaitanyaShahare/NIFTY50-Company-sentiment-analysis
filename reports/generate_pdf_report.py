@@ -34,6 +34,7 @@ from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Frame, Image, KeepTogether,  # noqa: E402
                                 NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer,
                                 Table, TableStyle)
+from reportlab.platypus.tableofcontents import TableOfContents  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import report_data as rd  # noqa: E402
@@ -125,13 +126,16 @@ def _clean(text) -> str:
     return redact_names(str(text or ""), use_spacy=False)
 
 
-def _head(title: str, color: str = BLUE) -> list:
-    return [Table([[Pm(f'<font color="white">{escape(title)}</font>', T["h2"])]], colWidths=[CW],
-                  style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), _c(color)),
-                                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                                    ("TOPPADDING", (0, 0), (-1, -1), 1),
-                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4)])),
-            Spacer(1, 6)]
+def _head(title: str, color: str = BLUE, toc_level: Optional[int] = 0) -> list:
+    tbl = Table([[Pm(f'<font color="white">{escape(title)}</font>', T["h2"])]], colWidths=[CW],
+                style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), _c(color)),
+                                  ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                                  ("TOPPADDING", (0, 0), (-1, -1), 1),
+                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+    if toc_level is not None:
+        tbl._toc_title = title
+        tbl._toc_level = toc_level
+    return [tbl, Spacer(1, 6)]
 
 
 def _kpi_row(items: Sequence[Tuple[str, str, Optional[bool]]]) -> Table:
@@ -297,7 +301,8 @@ def _sector_color(company) -> str:
     return SECTOR_COLORS[groups.index(company.peer_group) % len(SECTOR_COLORS)] if company else BLUE
 
 
-def _draw_cover(canvas, doc, company, years, n_triggers, as_of: Optional[str] = None) -> None:
+def _draw_cover(canvas, doc, company, years, n_triggers, as_of: Optional[str] = None,
+                q_summary: Optional[str] = None, cover_tag: str = "NIFTY 50 · COMPANY & SENTIMENT ANALYSIS") -> None:
     accent = _sector_color(company)
     canvas.saveState()
     canvas.setFillColor(_c("#0B1220"))
@@ -306,33 +311,37 @@ def _draw_cover(canvas, doc, company, years, n_triggers, as_of: Optional[str] = 
     canvas.rect(0, PAGE_H * 0.58, PAGE_W, 6 * mm, stroke=0, fill=1)
     canvas.setFillColor(colors.white)
     canvas.setFont(FONT, 10)
-    canvas.drawString(ML, PAGE_H - 30 * mm, "NIFTY 50 · ANNUAL REPORT ANALYSIS")
+    canvas.drawString(ML, PAGE_H - 30 * mm, cover_tag)
     canvas.setFont(FONT_B, 26)
     canvas.drawString(ML, PAGE_H * 0.58 + 20 * mm, company.name[:38])
     canvas.setFont(FONT, 12)
     canvas.drawString(ML, PAGE_H * 0.58 + 11 * mm, f"NSE: {company.symbol}  ·  {company.sector}")
     canvas.setFont(FONT, 9.5)
     y = PAGE_H * 0.58 - 14 * mm
-    rng = f"{fy_label(years[0])} – {fy_label(years[-1])}" if years else "no fiscal years loaded"
+    rng = f"{fy_label(years[0])} – {fy_label(years[-1])}" if years else "quarterly disclosures only"
     lines = [f"Reporting entity: {company.reporting_entity}",
              f"Fiscal years covered: {rng}",
              "Basis: Ind AS consolidated financial statements (standalone shown separately)",
-             "All amounts in ₹ crore unless stated",
-             f"Trigger years detected: {n_triggers}"]
+             "All amounts in ₹ crore unless stated"]
+    if years:
+        lines.append(f"Trigger years detected: {n_triggers}")
     if as_of:
-        lines.append(f"Quarterly update as of {as_of}: share price over the last 8 quarters")
+        lines.append(f"Quarterly update as of {as_of} (8-quarter window)")
+    if q_summary:
+        lines.append(q_summary)
     for line in lines:
-        canvas.drawString(ML, y, line)
+        canvas.drawString(ML, y, line[:110])
         y -= 6.5 * mm
     canvas.setFont(FONT, 7.5)
     canvas.setFillColor(_c("#94A3B8"))
-    canvas.drawString(ML, 18 * mm, f"Generated {datetime.now():%d %B %Y} from annual reports and BRSRs "
-                                   "filed with NSE/BSE. Analysis only — not investment advice.")
+    canvas.drawString(ML, 18 * mm, f"Generated {datetime.now():%d %B %Y} from annual reports, BRSRs and quarterly "
+                                   "disclosures filed with NSE/BSE. Analysis only — not investment advice.")
     canvas.restoreState()
 
 
-def _deco(company):
+def _deco(company, as_of: Optional[str] = None):
     accent = _sector_color(company)
+    subtitle = f"Company & quarterly sentiment · {as_of}" if as_of else "Company & quarterly sentiment · ₹ crore · Ind AS"
 
     def draw(canvas, doc):
         canvas.saveState()
@@ -344,10 +353,10 @@ def _deco(company):
         canvas.drawString(ML, PAGE_H - 13 * mm, f"{company.name} (NSE: {company.symbol})")
         canvas.setFont(FONT, 7.5)
         canvas.setFillColor(_c(MUTED))
-        canvas.drawRightString(PAGE_W - MR, PAGE_H - 13 * mm, "Annual report analysis · ₹ crore · Ind AS")
+        canvas.drawRightString(PAGE_W - MR, PAGE_H - 13 * mm, subtitle)
         canvas.setStrokeColor(_c(RULE))
         canvas.line(ML, 14 * mm, PAGE_W - MR, 14 * mm)
-        canvas.drawString(ML, 10 * mm, "Source: annual reports / BRSRs filed with NSE and BSE. Not investment advice.")
+        canvas.drawString(ML, 10 * mm, "Source: public disclosures filed with NSE/BSE or company IR. Not investment advice.")
         canvas.drawRightString(PAGE_W - MR, 10 * mm, f"Page {doc.page}")
         canvas.restoreState()
     return draw
@@ -363,39 +372,52 @@ _TEMPLATE_TEXT = {
 }
 
 
-def pg_overview(company, years, co_data, trigs) -> list:
+def pg_overview(company, years, co_data, trigs, q_records: Optional[List[tuple]] = None,
+                peer_bundle: Optional[dict] = None) -> list:
     s = _head("About this report")
     s.append(P(
-        "This report is generated from the company's annual reports and Business Responsibility and "
-        "Sustainability Reports (BRSR). An ingestion stage splits each PDF into sections (Board's Report, "
-        "MD&A, Corporate Governance, BRSR, auditor's report, consolidated and standalone statements and "
-        "notes). Rule-based Ind AS parsers extract the statements and convert every amount to ₹ crore "
-        "from the unit the filing declares (crore, lakh, million or thousand). Sector KPIs, governance and "
-        "regulatory signals, and trigger years are then computed in Python. Language models are used only "
-        "for narrative explanations, which cite quotes from the filing."))
+        "This unified report combines quarterly management-sentiment analysis (last 8 quarters) with "
+        "annual Ind AS financial and governance analysis across all available fiscal years. Quarterly "
+        "disclosures (earnings-call transcripts, press releases, investor presentations and results filings) "
+        "are scored with FinBERT, Indian phrase rules and optional Gemini topic analysis alongside NSE XBRL "
+        "figures and share-price attribution. Annual reports and BRSRs are split into sections, parsed in ₹ crore, "
+        "checked for India-specific signals and explained with retrieved evidence."))
     s.append(Spacer(1, 4))
+    q_labels = ", ".join(p.label for p, _ in reversed(q_records or [])) or "none on file"
+    comp = config.competition_peers(company.symbol)
+    pb_peers = (peer_bundle or {}).get("peers") or []
+    direct = [p["symbol"] for p in pb_peers if p.get("relation") == "direct_competitor"] or comp["direct_competitors"]
+    other_p = [p["symbol"] for p in pb_peers if p.get("symbol") not in direct] or [
+        x for x in comp["sector_peers"] if x not in direct
+    ]
+    peer_text = (f"Direct competitors: {', '.join(direct)}" if direct else "Direct competitors: none") + (
+        f" · Industry peers: {', '.join(other_p)}" if other_p else ""
+    )
+    ind_label = (peer_bundle or {}).get("industry") or comp.get("industry") or company.sector
     facts = [
         ["NSE symbol", company.symbol], ["Company", company.name],
-        ["Reporting entity", company.reporting_entity], ["Sector (NSE industry)", company.sector],
+        ["Reporting entity", company.reporting_entity],
+        ["Sector / industry", f"{company.sector} · {ind_label}"],
         ["Statement format", _TEMPLATE_TEXT.get(company.template, company.template)],
-        ["Sector peers in NIFTY 50", ", ".join(config.sector_peers(company.symbol)) or "none"],
-        ["Fiscal years covered", ", ".join(fy_label(y) for y in years) or "—"],
+        ["Peers & competition", peer_text],
+        ["Quarterly disclosures (8Q window)", q_labels],
+        ["Fiscal years covered", ", ".join(fy_label(y) for y in years) or "none loaded"],
         ["Trigger years", ", ".join(fy_label(t["year"]) for t in trigs) or "none detected"],
     ]
     if company.notes:
         facts.append(["Comparability notes", company.notes])
     rows = [[P("Item", "th"), P("Detail", "th")]] + [[P(k, "tdl"), P(v, "tdt")] for k, v in facts]
-    s.append(_grid(rows, [45 * mm, CW - 45 * mm]))
+    s.append(_grid(rows, [50 * mm, CW - 50 * mm]))
     s.append(Spacer(1, 6))
-    s.append(P("Key managerial personnel and directors are referred to by role only; this report does not "
-               "name individuals.", "small"))
+    s.append(P("Key managerial personnel, directors and call speakers are referred to by role only; this report "
+               "does not name individuals.", "small"))
     return s
 
 
 def pg_summary(company, years, co_data, trigs, trend_co) -> list:
-    s = _head("Executive summary")
     if not years:
-        return s + [P("No extracted fiscal years are available for this company yet.")]
+        return []
+    s = _head("Executive summary")
     y = years[-1]
     rec = co_data[y]
     tf = trend_co.get(y, {})
@@ -622,55 +644,169 @@ def pg_governance(company, years, co_data, trig_set) -> list:
     return s
 
 
-def pg_context(company, years, co_data, trend_co, fin_all) -> list:
-    s = _head("Market, macro and sector-peer context", TEAL)
-    chart = ch_vs_index(co_data, trend_co, years)
-    if chart:
-        s += [chart, P("Company growth against the NIFTY 50 price return for the same fiscal year "
-                       "(31 March to 31 March).", "cap")]
-    rows = [[P("Fiscal year", "th"), P("NIFTY 50 FY price return", "th"), P("Repo rate, 1 April", "th"),
-             P("Repo rate, 31 March", "th"), P("Revenue YoY", "th"), P("PAT YoY", "th")]]
-    from datetime import date
-    for y in years:
-        rows.append([P(fy_label(y), "tdl"), P(fv(config.nifty_fy_return_pct(y), "pct"), "td"),
-                     P(fv(config.repo_rate_on(date(y - 1, 4, 1)), "pct"), "td"),
-                     P(fv(config.repo_rate_on(date(y, 3, 31)), "pct"), "td"),
-                     P(fv(num(trend_co.get(y), "revenue_yoy_pct"), "pct"), "td"),
-                     P(fv(num(trend_co.get(y), "net_income_yoy_pct"), "pct"), "td")])
-    s.append(_grid(rows, [CW / 6] * 6, header_color=TEAL))
-    s.append(P("NIFTY 50 closes and RBI policy repo rates come from config/benchmarks; each row there cites "
-               "its source. '—' means the value could not be verified and is not shown.", "small"))
+def _ch_peer_annual(company, peer_rows: List[tuple]) -> Optional[Image]:
+    """Compare target company vs direct competitors & industry peers on latest annual scale metrics."""
+    if len(peer_rows) < 2:
+        return None
+    syms = [p for p, _ in peer_rows]
+    if company.template in ("bank", "nbfc"):
+        f1, l1 = ("net_interest_income", "Net interest income")
+        f2, l2 = ("net_income", "PAT")
+    elif company.template == "insurer":
+        f1, l1 = ("net_premium", "Net premium")
+        f2, l2 = ("net_income", "PAT")
+    else:
+        f1, l1 = ("revenue", "Revenue")
+        f2, l2 = ("net_income", "PAT")
+    v1 = [num(r, f1) or 0 for _, r in peer_rows]
+    v2 = [num(r, f2) or 0 for _, r in peer_rows]
+    if not any(v1) and not any(v2):
+        return None
+    fig, ax = plt.subplots(figsize=(7.2, 2.35))
+    x = list(range(len(syms)))
+    w = 0.36
+    ax.bar([k - w / 2 for k in x], v1, width=w, color=BLUE, label=l1, zorder=2)
+    ax.bar([k + w / 2 for k in x], v2, width=w, color=TEAL, label=l2, zorder=2)
+    _crore_axis(ax)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{s}*" if s == company.symbol else s for s in syms])
+    ax.legend(loc="best", fontsize=6.5, frameon=False, ncol=2)
+    ax.set_title(f"{company.symbol} vs industry peers & competition ({l1} & {l2}, ₹ crore)", loc="left", fontweight="bold")
+    return _img(fig)
 
-    if not years:
-        return s
-    y = years[-1]
-    peers = [company.symbol] + config.sector_peers(company.symbol)
+
+def pg_context(company, years, co_data, trend_co, fin_all, peer_bundle: Optional[dict] = None) -> list:
+    s = _head("Market, macro, peer group & competition context", TEAL)
+    if years:
+        chart = ch_vs_index(co_data, trend_co, years)
+        if chart:
+            s += [chart, P("Company growth against the NIFTY 50 price return for the same fiscal year "
+                           "(31 March to 31 March).", "cap")]
+        rows = [[P("Fiscal year", "th"), P("NIFTY 50 FY price return", "th"), P("Repo rate, 1 April", "th"),
+                 P("Repo rate, 31 March", "th"), P("Revenue YoY", "th"), P("PAT YoY", "th")]]
+        from datetime import date
+        for y in years:
+            rows.append([P(fy_label(y), "tdl"), P(fv(config.nifty_fy_return_pct(y), "pct"), "td"),
+                         P(fv(config.repo_rate_on(date(y - 1, 4, 1)), "pct"), "td"),
+                         P(fv(config.repo_rate_on(date(y, 3, 31)), "pct"), "td"),
+                         P(fv(num(trend_co.get(y), "revenue_yoy_pct"), "pct"), "td"),
+                         P(fv(num(trend_co.get(y), "net_income_yoy_pct"), "pct"), "td")])
+        s.append(_grid(rows, [CW / 6] * 6, header_color=TEAL))
+        s.append(P("NIFTY 50 closes and RBI policy repo rates come from config/benchmarks; each row there cites "
+                   "its source. '—' means the value could not be verified and is not shown.", "small"))
+
+    pb = peer_bundle if peer_bundle is not None else rd.load_peer_competition(company.symbol)
+    pb_by_sym = {p["symbol"]: p for p in (pb.get("peers") or []) if p.get("symbol")}
+    ordered_peers = [p["symbol"] for p in (pb.get("peers") or []) if p.get("symbol")]
+    for sp in config.sector_peers(company.symbol):
+        if sp not in ordered_peers:
+            ordered_peers.append(sp)
+    peers = [company.symbol] + ordered_peers
+
+    y = years[-1] if years else None
     if company.template in ("bank", "nbfc"):
         metrics = [("net_income", "PAT"), ("net_interest_income", "NII"), ("gross_npa_pct", "GNPA %"),
-                   ("capital_adequacy_ratio_pct", "CRAR %"), ("nim_pct", "NIM %")]
+                   ("capital_adequacy_ratio_pct", "CRAR %"), ("nim_pct", "NIM %"), ("roe_pct", "ROE %")]
     elif company.template == "insurer":
         metrics = [("net_premium", "Net premium"), ("net_income", "PAT"), ("vnb_margin_pct", "VNB margin %"),
-                   ("solvency_ratio", "Solvency (x)")]
+                   ("solvency_ratio", "Solvency (x)"), ("roe_pct", "ROE %")]
     else:
         metrics = [("revenue", "Revenue"), ("net_income", "PAT"), ("operating_margin_pct", "EBIT margin %"),
-                   ("net_margin_pct", "Net margin %"), ("free_cash_flow", "FCF")]
-    peer_rows = [(p, fin_all.get(p, {}).get(y)) for p in peers]
-    peer_rows = [(p, r) for p, r in peer_rows if r]
-    s.append(P(f"Sector peers — {company.peer_group.replace('_', ' ')}, {fy_label(y)}", "h3"))
+                   ("net_margin_pct", "Net margin %"), ("roe_pct", "ROE %")]
+
+    peer_rows: List[tuple] = []
+    for p in peers:
+        rec = dict(fin_all.get(p, {}).get(y) or {}) if y else {}
+        p_info = pb_by_sym.get(p) or {}
+        ann = p_info.get("annual_metrics") or {}
+        online_rec = None
+        if y and str(y) in ann:
+            online_rec = ann[str(y)]
+        elif ann:
+            online_rec = ann[max(ann, key=int)]
+        if not rec and online_rec:
+            rec = dict(online_rec)
+        elif rec and online_rec:
+            for k, v in online_rec.items():
+                if rec.get(k) is None and v is not None:
+                    rec[k] = v
+        # Backfill ROE from live market_data when annual balance sheet ratio is absent
+        md = p_info.get("market_data") or {}
+        if rec and rec.get("roe_pct") is None and md.get("roe_pct") is not None:
+            rec["roe_pct"] = md["roe_pct"]
+        if p == company.symbol and rec and rec.get("roe_pct") is None:
+            eq, pat_v = num(rec, "total_equity"), num(rec, "net_income")
+            if eq and eq > 0 and pat_v is not None:
+                rec["roe_pct"] = round(pat_v / eq * 100, 2)
+        if not rec and md.get("market_cap_cr") is not None:
+            rec = {"roe_pct": md.get("roe_pct"), "source": "Yahoo Finance market data"}
+        if rec:
+            rec["_relation"] = ("Target" if p == company.symbol else
+                                "Direct competitor" if p_info.get("relation") == "direct_competitor" else "Industry peer")
+            rec["_fy_used"] = rec.get("fy_label") or (fy_label(y) if y else "latest")
+            peer_rows.append((p, rec))
+
+    ind_lbl = (pb.get("industry") or config.industry_for(company.symbol) or company.peer_group).strip()
+    fy_tag = fy_label(y) if y else "latest available year"
+    s.append(P(f"Industry peers & competition — {ind_lbl}, {fy_tag}", "h3"))
     if len(peer_rows) < 2:
         s.append(P("Fewer than two peers have data for this fiscal year; peer comparison is not shown.", "bodyl"))
         return s
-    rows = [[P("Symbol", "th")] + [P(lbl, "th") for _, lbl in metrics]]
+
+    chart_p = _ch_peer_annual(company, peer_rows)
+    if chart_p:
+        s += [chart_p, Spacer(1, 4)]
+
+    hdr = ["Symbol", "Role", "FY"] + [lbl for _, lbl in metrics]
+    rows = [[P(h, "th") for h in hdr]]
+    col_w = [23 * mm, 24 * mm, 19 * mm] + [(CW - 66 * mm) / len(metrics)] * len(metrics)
     for p, r in peer_rows:
         style = "tdl" if p == company.symbol else "tdt"
-        rows.append([P(p, style)] + [P(fv(num(r, f), kind_of(f)), "td") for f, _ in metrics])
-    tbl = _grid(rows, [30 * mm] + [(CW - 30 * mm) / len(metrics)] * len(metrics), header_color=TEAL)
+        rows.append(
+            [P(p, style), P(r.get("_relation", "Peer"), "tdt"), P(r.get("_fy_used", ""), "tdt")]
+            + [P(fv(num(r, f), kind_of(f)), "td") for f, _ in metrics]
+        )
+    tbl = _grid(rows, col_w, header_color=TEAL)
     idx = [i for i, (p, _) in enumerate(peer_rows, start=1) if p == company.symbol]
     if idx:
         tbl.setStyle(TableStyle([("BACKGROUND", (0, idx[0]), (-1, idx[0]), _c("#CCFBF1"))]))
     s.append(tbl)
-    s.append(P("Peers are the other NIFTY 50 constituents in the same peer group (config/nifty50.csv). "
-               "Holding companies, conglomerates and recent demergers limit comparability.", "small"))
+    s.append(P("Target company figures come from local Ind AS / XBRL filings where available; direct competitors "
+               "and industry peers without local filings are populated via online Yahoo Finance & web search.", "small"))
+
+    # Competitive positioning & online industry findings
+    intel_peers = [pb_by_sym[p] for p, _ in peer_rows if p in pb_by_sym and (
+        pb_by_sym[p].get("competitive_summary") or pb_by_sym[p].get("rationale") or pb_by_sym[p].get("recent_developments")
+    )]
+    if intel_peers:
+        s.append(P("Competitive positioning & online peer intelligence", "h3"))
+        for pe in intel_peers:
+            md = pe.get("market_data") or {}
+            stats = []
+            if md.get("market_cap_cr") is not None:
+                stats.append(f"Mkt cap ₹{md['market_cap_cr']:,.0f} cr")
+            if md.get("trailing_pe") is not None:
+                stats.append(f"P/E {md['trailing_pe']:.1f}x")
+            if md.get("price_to_book") is not None:
+                stats.append(f"P/B {md['price_to_book']:.2f}x")
+            role_lbl = "Direct competitor" if pe.get("relation") == "direct_competitor" else "Industry peer"
+            head_txt = (f'<b>{escape(pe["symbol"])}</b> ({escape(pe.get("name") or "")}) · '
+                        f'<font color="{TEAL}">{role_lbl}</font>'
+                        + (f" · {' · '.join(stats)}" if stats else ""))
+            blk = [Pm(head_txt, "bodyl")]
+            summary_txt = pe.get("competitive_summary") or pe.get("rationale") or ""
+            if summary_txt:
+                blk.append(P(_clean(summary_txt), "body"))
+            devs = pe.get("recent_developments") or []
+            if devs:
+                headlines = "; ".join(_clean(d.get("title", "")) for d in devs[:2] if d.get("title"))
+                if headlines:
+                    blk.append(P(f"Recent coverage: {headlines}", "small"))
+            srcs = [x for x in (pe.get("sources") or []) if x]
+            if srcs:
+                blk.append(P(f"Sources: {', '.join(srcs[:3])}", "small"))
+            s.append(KeepTogether(blk))
+            s.append(Spacer(1, 3))
     return s
 
 
@@ -1035,6 +1171,10 @@ def pg_appendix(company, years, co_data) -> list:
 
 
 _GLOSSARY = [
+    ("Net tone", "Confidence-weighted sentence balance (positive − negative) / (positive + negative) from −1 to +1."),
+    ("Combined tone", "Weighted mean of call (50%), press release/presentation (30%) and results text (20%)."),
+    ("Uncertainty rate", "Count of hedging words per 1,000 words in management disclosures."),
+    ("XBRL", "Machine-readable quarterly financial results filed with NSE (preferred over PDF reading)."),
     ("Revenue from operations", "Ind AS top line: sales of products and services plus other operating revenue."),
     ("PAT", "Profit after tax — 'Profit for the year' in the Statement of Profit and Loss."),
     ("Other equity", "Reserves and surplus, OCI reserves and other components of equity besides share capital."),
@@ -1060,25 +1200,29 @@ _GLOSSARY = [
 ]
 
 
-def pg_method(company) -> list:
-    s = _head("Glossary", MUTED)
+def pg_method(company, q_records: Optional[List[tuple]] = None,
+              q_docs_section: Optional[list] = None) -> list:
+    s: list = []
+    if q_docs_section:
+        s += q_docs_section + [Spacer(1, 10)]
+    s += _head("Glossary", MUTED)
     rows = [[P("Term", "th"), P("Meaning", "th")]] + [[P(k, "tdl"), P(v, "tdt")] for k, v in _GLOSSARY]
     s.append(_grid(rows, [42 * mm, CW - 42 * mm], header_color=MUTED))
     s.append(Spacer(1, 10))
     s += _head("Data sources, method and limitations", MUTED)
     for text in (
-        "Sources: the company's annual reports and BRSRs as filed with NSE/BSE or published on its investor-"
-        "relations site, listed with URLs in config/filings_manifest.csv. Constituents follow the NIFTY 50 "
-        "list from NSE Indices (config/nifty50.csv). Benchmarks: RBI policy-rate press releases and NIFTY 50 "
-        "closing values (config/benchmarks).",
-        "Method: rule-based Ind AS extraction with PDF-table and language-model fallbacks; every amount is "
-        "converted from the unit the statement declares to ₹ crore. Derived values (EBITDA, free cash flow, "
-        "margins) are computed in Python. Triggers are deterministic thresholds; narratives are produced by a "
-        "language model from retrieved passages and must cite the filing.",
-        "Limitations: PDF layouts vary and some values may be missing or mis-read; check the validation notes "
-        "in Appendix A. Mergers, demergers and recent listings break year-on-year comparability. Rule-based "
-        "signals can miss disclosures phrased unusually. Name redaction is best-effort. This report is "
-        "analysis of public filings, not investment advice.",
+        "Sources: quarterly earnings-call transcripts, press releases, investor presentations, NSE XBRL results, "
+        "and annual reports/BRSRs listed in config/filings_manifest.csv or placed in inbox/<SYMBOL>/. "
+        "Constituents follow config/nifty50.csv (and config/companies_extra.csv). Benchmarks: RBI policy-rate "
+        "press releases, NIFTY 50 closes, and Yahoo Finance / user-exported daily share prices.",
+        "Method: quarterly sentences are filtered for non-opinion text, matched against Indian phrase rules and "
+        "direction pairs, scored with FinBERT (with optional Gemini routing below 0.70 confidence), and paired "
+        "with XBRL growth and rule-based flags. Annual statements use rule-based Ind AS extraction with PDF-table "
+        "and Gemini fallbacks, converted to ₹ crore; trigger narratives cite retrieved filing passages.",
+        "Limitations: PDF layouts vary and scanned image-only PDFs cannot be read without OCR. FinBERT is "
+        "calibrated on Indian commentary via phrase rules but remains imperfect. Mergers, demergers and recent "
+        "listings break comparability. Name redaction is best-effort. Analysis of public disclosures only, not "
+        "investment advice.",
     ):
         s.append(P(text))
     return s
@@ -1086,36 +1230,106 @@ def pg_method(company) -> list:
 
 # ── Build ─────────────────────────────────────────────────────────────────────
 
+class _IndexedDocTemplate(BaseDocTemplate):
+    """DocTemplate that captures tagged section headings for the Table of Index."""
+
+    def handle_documentBegin(self):
+        super().handle_documentBegin()
+        self._toc_seq = 0
+
+    def afterFlowable(self, flowable):
+        title = getattr(flowable, "_toc_title", None)
+        if title:
+            level = getattr(flowable, "_toc_level", 0)
+            seq = getattr(self, "_toc_seq", 0)
+            self._toc_seq = seq + 1
+            key = f"toc_{seq}"
+            self.canv.bookmarkPage(key)
+            self.notify("TOCEntry", (level, escape(title), self.page, key))
+
+
+def pg_index() -> list:
+    """Table of index placed immediately after the second page (About this report)."""
+    s = _head("Table of index", color=INK, toc_level=None)
+    s.append(P("Contents of this report with page numbers. Click any entry to jump directly to that section.", "small"))
+    s.append(Spacer(1, 4))
+    toc = TableOfContents(dotsMinLevel=-1)
+    toc.levelStyles = [
+        _s("toc0", fontName=FONT_B, fontSize=8.5, textColor=_c(INK), leading=12, leftIndent=0),
+        _s("toc1", fontName=FONT, fontSize=8.0, textColor=_c(BODY), leading=11, leftIndent=12),
+    ]
+    toc.tableStyle = TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.3, _c(RULE)),
+    ])
+    s.append(toc)
+    return s
+
+
 def build_company_pdf(symbol: str, fin_all: dict, triggers: dict, out_path: Path,
                       nlp_all: Optional[dict] = None, trend_all: Optional[dict] = None,
-                      seg_all: Optional[dict] = None, as_of=None) -> Path:
-    """as_of: a fiscal.Period (quarter); the share-price section then ends at that quarter."""
+                      seg_all: Optional[dict] = None, as_of=None,
+                      cover_tag: str = "NIFTY 50 · COMPANY & SENTIMENT ANALYSIS") -> Path:
+    """Build the unified PDF report combining all quarterly (8Q) and annual sections."""
     company = config.get_company(symbol)
     if company is None:
         raise ValueError(f"Unknown NSE symbol: {symbol}")
+    import generate_sentiment_pdf as gsp  # lazy import to avoid circular dependency
+
     co_data = fin_all.get(symbol, {})
     years = sorted(co_data)
     trigs = triggers.get(symbol, [])
     trig_set = {t["year"] for t in trigs}
     trend_co = (trend_all or {}).get(symbol, {})
     nlp_co = (nlp_all or {}).get(symbol, {})
-    moves = rd.load_price_moves(symbol, as_of=as_of.key if as_of else None)
+    q_records = gsp.analysed_quarter_records(symbol, upto=as_of)
+    eff_as_of = as_of or (q_records[0][0] if q_records else None)
+    moves = rd.load_price_moves(symbol, as_of=eff_as_of.key if eff_as_of else None)
+    if not moves:
+        from src.quarterly import store as qstore
+        recs = [r for r in qstore.company_records(symbol) if r.get("complete") and r.get("price")]
+        if eff_as_of:
+            recs = [r for r in recs if tuple(parse_period_key(r["period"])) <= tuple(eff_as_of)]
+        recs.sort(key=lambda r: tuple(parse_period_key(r["period"])))
+        moves = [
+            {
+                "period": r["period"], "label": r.get("label"),
+                **(r.get("price") or {}), **(r.get("benchmarks") or {}), **(r.get("move") or {}),
+                "price_source": (r.get("price") or {}).get("source"),
+            }
+            for r in recs[-8:]
+        ]
 
+    q_cover = None
+    if q_records:
+        lp, lr = q_records[0]
+        lt = ((lr.get("quarterly") or {}).get("tone") or {}).get("net_tone")
+        q_cover = (f"Latest analysed quarter: {lp.label}"
+                   + (f" (combined tone {lt:+.2f})" if lt is not None else ""))
+
+    peer_bundle = rd.load_peer_competition(symbol)
     story: list = [NextPageTemplate("body"), PageBreak()]
     sections = [
-        pg_overview(company, years, co_data, trigs),
+        pg_overview(company, years, co_data, trigs, q_records=q_records, peer_bundle=peer_bundle),
+        pg_index(),
         pg_summary(company, years, co_data, trigs, trend_co),
         pg_share_price(company, moves),
-        pg_quarterly_tone(company, as_of),
+        pg_quarterly_tone(company, eff_as_of),
+        *gsp.quarterly_detail_sections(company, q_records, peer_bundle=peer_bundle),
         pg_financials(company, years, co_data, trig_set) if years else [],
         pg_kpis(company, years),
         pg_segments(company, years, seg_all),
-        pg_governance(company, years, co_data, trig_set),
-        pg_context(company, years, co_data, trend_co, fin_all),
+        pg_governance(company, years, co_data, trig_set) if years else [],
+        pg_context(company, years, co_data, trend_co, fin_all, peer_bundle=peer_bundle)
+        if (years or peer_bundle.get("peers")) else [],
         pg_triggers(company, trigs),
         pg_sentiment(company, years, nlp_co, co_data),
         pg_appendix(company, years, co_data) if years else [],
-        pg_method(company),
+        pg_method(company, q_records=q_records, q_docs_section=gsp.pg_quarterly_documents(q_records)),
     ]
     first = True
     for sec in sections:
@@ -1127,19 +1341,22 @@ def build_company_pdf(symbol: str, fin_all: dict, triggers: dict, out_path: Path
         first = False
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    doc = BaseDocTemplate(str(out_path), pagesize=A4, leftMargin=ML, rightMargin=MR, topMargin=MT,
-                          bottomMargin=MB, title=f"{company.name} — annual report analysis",
-                          author=AUTHOR, subject="NIFTY 50 annual report analysis (Ind AS, ₹ crore)",
-                          creator="NIFTY 50 annual report analysis pipeline")
+    doc = _IndexedDocTemplate(
+        str(out_path), pagesize=A4, leftMargin=ML, rightMargin=MR, topMargin=MT,
+        bottomMargin=MB, title=f"{company.name} — company & sentiment analysis",
+        author=AUTHOR, subject="NIFTY 50 company & quarterly sentiment analysis (Ind AS, ₹ crore)",
+        creator="NIFTY 50 analysis pipeline",
+    )
     cover = Frame(0, 0, PAGE_W, PAGE_H, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     body = Frame(ML, MB, CW, PAGE_H - MT - MB, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    as_of_lbl = eff_as_of.label if eff_as_of else None
     doc.addPageTemplates([
         PageTemplate(id="cover", frames=[cover],
                      onPage=lambda c, d: _draw_cover(c, d, company, years, len(trigs),
-                                                     as_of=as_of.label if as_of else None)),
-        PageTemplate(id="body", frames=[body], onPage=_deco(company)),
+                                                     as_of=as_of_lbl, q_summary=q_cover, cover_tag=cover_tag)),
+        PageTemplate(id="body", frames=[body], onPage=_deco(company, as_of=as_of_lbl)),
     ])
-    doc.build(story)
+    doc.multiBuild(story)
     return out_path
 
 

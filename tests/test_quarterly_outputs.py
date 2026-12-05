@@ -113,3 +113,45 @@ def test_report_pages_render(kb, tmp_path, monkeypatch):
     SimpleDocTemplate(str(tmp_path / "t.pdf")).build(page + peers)
     assert (tmp_path / "t.pdf").stat().st_size > 5000
     assert gpr.pg_quarterly_tone(config.get_company("INFY"), Q2) == []
+
+
+def test_unified_company_and_sentiment_pdfs_include_multi_quarter_details(kb, tmp_path, monkeypatch):
+    """Both build_company_pdf and build_sentiment_pdf include annual + 8-quarter detail sections."""
+    import sys
+    sys.path[:0] = [str(config.ROOT_DIR / "reports"), str(config.ROOT_DIR)]
+    import generate_pdf_report as gpr
+    import generate_sentiment_pdf as gsp
+    import report_data as rd
+
+    monkeypatch.setattr(rd, "DB_PATH", kb)
+    q_recs = gsp.analysed_quarter_records("HDFCBANK", upto=Q2)
+    assert [p for p, _ in q_recs] == [Q2, Q1]
+    details = gsp.quarterly_detail_sections(config.get_company("HDFCBANK"), q_recs)
+    assert len(details) >= 4  # headline, topics, peers across Q2 & Q1
+
+    fin_all = {
+        "HDFCBANK": {
+            2025: {
+                "company": "HDFCBANK", "year": 2025, "basis": "consolidated",
+                "interest_earned": 280000.0, "interest_expended": 150000.0,
+                "net_interest_income": 130000.0, "net_income": 65000.0,
+                "gross_npa_pct": 1.2, "capital_adequacy_ratio_pct": 19.0, "nim_pct": 3.4,
+            }
+        }
+    }
+    triggers = {"HDFCBANK": [{"year": 2025, "reasons": ["PAT +25.0% YoY"]}]}
+    comp_pdf = gpr.build_company_pdf(
+        "HDFCBANK", fin_all, triggers, tmp_path / "HDFCBANK_company.pdf",
+    )
+    sent_pdf = gsp.build_sentiment_pdf("HDFCBANK", Q2, out_path=tmp_path / "HDFCBANK_sentiment.pdf")
+    assert comp_pdf.exists() and comp_pdf.stat().st_size > 25_000
+    assert sent_pdf.exists() and sent_pdf.stat().st_size > 25_000
+    import pymupdf
+    for pdf_file, has_annual in ((comp_pdf, True), (sent_pdf, False)):
+        doc = pymupdf.open(pdf_file)
+        assert "About this report" in doc[1].get_text()
+        idx_text = doc[2].get_text()
+        assert "Table of index" in idx_text and "Sentiment in " in idx_text
+        if has_annual:
+            assert "Executive summary" in idx_text
+        doc.close()
