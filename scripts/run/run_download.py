@@ -17,7 +17,9 @@ exist are skipped.  You can also place PDFs there by hand instead.
 """
 import argparse
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src import config
 from src.ingestion.discovery import DATA_DOC_TYPES, DOC_TYPES, QUARTERLY_DOC_TYPES

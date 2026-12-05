@@ -17,7 +17,9 @@ import json
 import sqlite3
 import time
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src import config
 from src.common.fiscal import fy_label

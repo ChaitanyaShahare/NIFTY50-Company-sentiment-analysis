@@ -40,7 +40,7 @@ from .. import config
 from ..common.fiscal import Period, prev_quarter
 from ..common.llm import LLMUnavailable, gemini, parse_json
 from ..common.redact import redact_names
-from ..common.units import canonical_unit, parse_number, to_crore
+from ..common.units import canonical_unit, parse_number, pct_growth, to_crore
 from ..ingestion.transcript_parser import parse_transcript, part_texts
 
 GROUP_OF = {"earnings_call": "call", "press_release": "release", "investor_presentation": "release",
@@ -458,6 +458,15 @@ def _clip(text: str, n: int) -> str:
     return text if len(text) <= n else text[: n // 2] + "\n[...]\n" + text[-n // 2:]
 
 
+def _clip_call(text: str, n: int) -> str:
+    """Keep opening remarks, a middle Q&A slice, and closing remarks for long transcripts."""
+    if len(text) <= n:
+        return text
+    chunk = max(1, (n - 20) // 3)
+    mid_start = max(0, (len(text) - chunk) // 2)
+    return text[:chunk] + "\n[...]\n" + text[mid_start:mid_start + chunk] + "\n[...]\n" + text[-chunk:]
+
+
 def topics_for(symbol: str) -> List[str]:
     c = config.get_company(symbol)
     return TOPIC_PACKS.get(c.peer_group if c else "", TOPIC_PACKS["_base"])
@@ -468,8 +477,11 @@ def llm_topics(symbol: str, period: Period, texts: Dict[str, str], use_llm: bool
     if not use_llm or not any(texts.values()):
         return None
     c = config.get_company(symbol)
-    body = "\n\n".join(f"=== {GROUP_LABEL[g].upper()} ===\n{_clip(t, 60000 if g == 'call' else 25000)}"
-                       for g, t in texts.items() if t)
+    body = "\n\n".join(
+        f"=== {GROUP_LABEL[g].upper()} ===\n"
+        + (_clip_call(t, 60000) if g == "call" else _clip(t, 25000))
+        for g, t in texts.items() if t
+    )
     try:
         data = parse_json(gemini(_TOPIC_PROMPT.format(company=c.name if c else symbol, symbol=symbol,
                                                       label=period.label, topics=", ".join(topics_for(symbol)),
@@ -500,11 +512,7 @@ def llm_topics(symbol: str, period: Period, texts: Dict[str, str], use_llm: bool
 
 
 def _growth(a, b) -> Optional[float]:
-    try:
-        return round((float(a) / float(b) - 1) * 100, 1) if a is not None and b not in (None, 0) and float(b) > 0 \
-            else None
-    except (TypeError, ValueError):
-        return None
+    return pct_growth(a, b)
 
 
 _CONSOL_RE = re.compile(r"consolidated\s+(?:un)?audited\s+financial\s+results|"

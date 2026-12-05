@@ -419,3 +419,11 @@ def test_reference_review_marks_disagreements_and_keeps_settled_labels():
     assert by["2"]["review"] == "yes" and by["2"]["label"] == "" and by["3"]["review"] == "yes"
     assert by["4"]["label"] == "negative"                                   # the reviewer's label is kept
     assert [r["id"] for r in out][:3] == ["2", "3", "4"]                    # rows to review first
+
+
+def test_clip_call_preserves_beginning_middle_and_end():
+    from src.quarterly.sentiment import _clip_call
+    text = ("OPENING " * 50) + ("MIDDLE_QA " * 50) + ("CLOSING " * 50)
+    clipped = _clip_call(text, 300)
+    assert len(clipped) <= 320
+    assert "OPENING" in clipped and "MIDDLE_QA" in clipped and "CLOSING" in clipped

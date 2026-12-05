@@ -213,6 +213,19 @@ def format_pct(value: Optional[float], decimals: int = 1, na: str = "n/a",
     return f"{value:+.{decimals}f}%" if signed else f"{value:.{decimals}f}%"
 
 
+def pct_growth(cur, base, ndigits: int = 1) -> Optional[float]:
+    """Percentage change from `base` to `cur` when `base` is positive, else None."""
+    try:
+        if cur is None or base is None:
+            return None
+        b = float(base)
+        if b <= 0:
+            return None
+        return round((float(cur) / b - 1) * 100, ndigits)
+    except (TypeError, ValueError):
+        return None
+
+
 def money_fields_to_crore(record, unit: str, fields) -> Tuple[str, str]:
     """
     Rescale the given attributes of `record` from `unit` to crores in place.

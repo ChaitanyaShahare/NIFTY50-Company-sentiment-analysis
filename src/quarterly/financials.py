@@ -26,6 +26,7 @@ from typing import Dict, List, Optional
 from .. import config
 from ..common.fiscal import Period, period_from_filename, prev_quarter, same_quarter_last_year
 from ..common.io import read_json, write_json
+from ..common.units import pct_growth
 from ..extraction.quarterly_results import parse_xbrl
 
 VERSION = 1
@@ -134,9 +135,7 @@ def _column(rec: Optional[Dict], bank: bool) -> Dict:
 
 
 def _growth(a, b) -> Optional[float]:
-    if a is None or b in (None, 0) or b < 0:
-        return None
-    return round((a / b - 1) * 100, 1)
+    return pct_growth(a, b)
 
 
 def results_block(symbol: str, period: Period, fin_dir: Optional[Path] = None) -> Optional[Dict]:

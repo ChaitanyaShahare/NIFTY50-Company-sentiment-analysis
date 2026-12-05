@@ -25,6 +25,6 @@ jobs:
           pip install -r requirements.txt
           pip install pyflakes
       - name: Static checks
-        run: pyflakes app reports scripts/dev src tests
+        run: pyflakes app reports scripts src tests
       - name: Run offline test suite
         run: pytest -q

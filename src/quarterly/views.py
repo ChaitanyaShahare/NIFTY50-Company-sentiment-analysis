@@ -68,7 +68,7 @@ def history(symbol: str, upto: Optional[Period] = None, n: int = 8) -> List[Dict
     """Rows for the last `n` quarters ending at `upto` (default: the latest on file), oldest first.
     Quarters with no record at all are left out."""
     if upto is None:
-        keys = [r["period"] for r in store.all_records() if r.get("company") == symbol and r.get("period")]
+        keys = [r["period"] for r in store.company_records(symbol) if r.get("period")]
         if not keys:
             return []
         upto = max(parse_period_key(k) for k in keys)
@@ -94,9 +94,9 @@ def peers(period: Period, companies: Optional[List[str]] = None) -> List[Dict]:
 
 
 def latest_period_with_tone(symbol: Optional[str] = None) -> Optional[Period]:
-    keys = [r["period"] for r in store.all_records()
-            if ((r.get("quarterly") or {}).get("tone") or {}).get("net_tone") is not None
-            and (symbol is None or r.get("company") == symbol)]
+    recs = store.company_records(symbol) if symbol else store.all_records()
+    keys = [r["period"] for r in recs
+            if ((r.get("quarterly") or {}).get("tone") or {}).get("net_tone") is not None]
     return max((parse_period_key(k) for k in keys), default=None)
 
 

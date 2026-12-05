@@ -84,3 +84,42 @@ def test_gemini_cache(fake_gemini):
     assert models.calls == 1
     llm.gemini("same", cache=True, max_tokens=50)        # different request → new call
     assert models.calls == 2
+
+
+def test_claude_messages_retry_and_cache(monkeypatch, tmp_path):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-claude-key")
+    monkeypatch.setenv("FINSENT_USE_LLM", "1")
+    monkeypatch.setattr(llm.config, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    calls = []
+
+    class _FakeMessages:
+        def __init__(self):
+            self.errors = ["429 rate limit"]
+
+        def create(self, **kw):
+            calls.append(kw)
+            if self.errors:
+                raise RuntimeError(self.errors.pop(0))
+            block = type("B", (), {"type": "text", "text": "ok"})()
+            return type("M", (), {"stop_reason": "end_turn", "content": [block]})()
+
+    fake_msgs = _FakeMessages()
+    fake_client = type("C", (), {"messages": fake_msgs, "beta": type("B", (), {"messages": fake_msgs})()})()
+    monkeypatch.setattr(llm, "_claude_client", fake_client)
+
+    msgs = [{"role": "user", "content": "hi"}, {"role": "model", "content": "hello"}, {"role": "user", "content": "q"}]
+    assert llm.claude(msgs, cache=True) == "ok"
+    assert len(calls) == 2
+    assert calls[0]["messages"][1]["role"] == "assistant"
+    # Second identical call hits disk cache
+    assert llm.claude(msgs, cache=True) == "ok"
+    assert len(calls) == 2
+
+
+def test_agent_chat_falls_back_to_gemini(fake_gemini, monkeypatch):
+    fake_gemini()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-claude-key")
+    monkeypatch.setattr(llm, "claude", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    out = llm.agent_chat([{"role": "user", "content": "hello"}])
+    assert "reply to" in out

@@ -13,7 +13,9 @@ Output  data/extracted/text/, data/extracted/sections/, data/extracted/csv/
 """
 import sys
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src.ingestion.pipeline import rebuild_csvs, redetect_sections, run_pipeline
 from src.ingestion.table_enricher import enrich_all

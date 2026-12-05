@@ -45,10 +45,12 @@ import shutil
 import sys
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src import config
-from src.common.fiscal import parse_period, parse_period_key
+from src.common.fiscal import parse_period_key, parse_quarter_input
 from src.quarterly import store
 from src.quarterly.runner import default_companies, latest_ended_quarter, run_quarterly, window
 from src.quarterly.sentiment_step import document_index, state
@@ -132,11 +134,8 @@ def main(argv=None) -> None:
     args = ap.parse_args(argv)
 
     if args.quarter:
-        try:
-            target = parse_period_key(args.quarter.upper().replace(" ", ""))
-        except ValueError:
-            target = parse_period(args.quarter)
-        if not target or not target.is_quarter:
+        target = parse_quarter_input(args.quarter)
+        if not target:
             ap.error(f"not a quarter: {args.quarter!r} (use e.g. FY2027Q2 or 'Q2 FY27')")
     else:
         target = latest_ended_quarter()

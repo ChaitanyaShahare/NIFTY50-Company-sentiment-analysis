@@ -69,3 +69,9 @@ def test_search_large_changes_whitelist(tools):
 
 def test_answers_are_redacted():
     assert "Mehta" not in qa._finalise("Arvind Mehta, Chief Financial Officer, resigned in FY2024-25.")
+
+
+def test_parse_action_handles_nested_json():
+    tool, args = qa._parse_action('Action: compare_quarter\nActionInput: {"period": "Q2 FY27", "extra": {"a": 1}}')
+    assert tool == "compare_quarter"
+    assert args == {"period": "Q2 FY27", "extra": {"a": 1}}

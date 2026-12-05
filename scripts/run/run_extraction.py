@@ -20,7 +20,9 @@ Output  data/financial/records/<SYMBOL>_<fy_end>.json, financials.csv, events.cs
 """
 import sys
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src.extraction.pipeline import generate_company_csvs, rebuild_csvs, run_extraction, run_sample
 

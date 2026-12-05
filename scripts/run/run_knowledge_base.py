@@ -10,7 +10,9 @@ Output  data/knowledge/knowledge.db, data/knowledge/charts/
 """
 import sys
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src import config
 

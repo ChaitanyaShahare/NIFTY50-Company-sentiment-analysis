@@ -10,7 +10,9 @@ Needs GEMINI_API_KEY (in .env or the environment).
 import os
 import sys
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src import config
 from src.common.fiscal import fy_label
@@ -27,8 +29,8 @@ SAMPLE_QUESTIONS = [
 
 
 def main():
-    if not os.environ.get("GEMINI_API_KEY"):
-        sys.exit("GEMINI_API_KEY is not set (add it to .env).")
+    if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")):
+        sys.exit("Set GEMINI_API_KEY or ANTHROPIC_API_KEY in .env.")
     from src.agents.query_agent import QueryAgent
 
     verbose = "-v" in sys.argv or "--verbose" in sys.argv

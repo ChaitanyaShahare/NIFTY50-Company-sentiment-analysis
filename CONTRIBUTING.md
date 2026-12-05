@@ -15,7 +15,7 @@ Contributions to the NIFTY 50 Financial Sentiment & Disclosures Analysis reposit
 3. Run the offline test suite and static checks:
    ```bash
    pytest -q
-   pyflakes app reports scripts/dev src tests
+   pyflakes app reports scripts src tests
    ```
 
 ## Guidelines

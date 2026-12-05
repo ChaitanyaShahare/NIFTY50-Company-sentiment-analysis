@@ -317,3 +317,14 @@ def parse_period_key(key: str) -> Period:
     if not m:
         raise ValueError(f"Not a period key: {key!r}")
     return Period(int(m.group(1)), int(m.group(2)) if m.group(2) else None)
+
+
+def parse_quarter_input(text: Optional[str]) -> Optional[Period]:
+    """Parse CLI quarter input such as 'FY2027Q2' or 'Q2 FY27'; return None if not a valid quarter."""
+    if not text:
+        return None
+    try:
+        p = parse_period_key(text.upper().replace(" ", ""))
+    except ValueError:
+        p = parse_period(text)
+    return p if p and p.is_quarter else None

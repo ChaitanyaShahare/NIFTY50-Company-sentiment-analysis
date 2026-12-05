@@ -399,4 +399,4 @@ else:
                 st.markdown(QueryAgent().ask(query))
             except Exception as exc:  # noqa: BLE001
                 st.error(f"Query agent error: {exc}")
-                st.info("Set GEMINI_API_KEY in .env")
+                st.info("Set GEMINI_API_KEY or ANTHROPIC_API_KEY in .env")

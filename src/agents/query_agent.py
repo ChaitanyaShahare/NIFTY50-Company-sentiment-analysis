@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import config
 from ..common.fiscal import fy_label, parse_fy
-from ..common.llm import gemini
+from ..common.llm import agent_chat
 from ..common.redact import redact_names
 
 _DB_PATH = config.DB_PATH
@@ -452,7 +452,7 @@ Rules:
 # ── LLM call ─────────────────────────────────────────────────────────────────
 
 def _call_llm(messages: List[Dict], max_tokens: int = 2048) -> str:
-    return gemini(messages, agent=True, max_tokens=max_tokens, label="query")
+    return agent_chat(messages, max_tokens=max_tokens, label="query")
 
 
 # ── ReAct loop ────────────────────────────────────────────────────────────────

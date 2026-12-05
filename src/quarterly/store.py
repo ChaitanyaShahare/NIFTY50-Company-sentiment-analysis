@@ -60,12 +60,21 @@ def all_records(records_dir: Optional[Path] = None) -> List[Dict]:
     return [read_json(p) for p in sorted(d.glob("*.json"))] if d.exists() else []
 
 
+def company_records(company: str, records_dir: Optional[Path] = None) -> List[Dict]:
+    """Read only `company`'s stored quarterly JSON files instead of scanning all companies."""
+    d = _dir(records_dir)
+    if not d.exists():
+        return []
+    prefix = company.replace("&", "and")
+    return [read_json(p) for p in sorted(d.glob(f"{prefix}_*.json")) if read_json(p).get("company") == company]
+
+
 def periods_on_file(company: str, records_dir: Optional[Path] = None,
                     complete_only: bool = True) -> List[str]:
     """Period keys already stored for a company (complete quarters only, by default)."""
     out = []
-    for r in all_records(records_dir):
-        if r.get("company") == company and (r.get("complete") or not complete_only):
+    for r in company_records(company, records_dir):
+        if r.get("complete") or not complete_only:
             out.append(r["period"])
     return sorted(out, key=lambda k: tuple(parse_period_key(k)))
 

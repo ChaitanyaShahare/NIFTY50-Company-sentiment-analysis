@@ -35,21 +35,15 @@ Options:
 import argparse
 import sys
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.setup()
 
 from src import config
-from src.common.fiscal import parse_period, parse_period_key
+from src.common.fiscal import parse_quarter_input
 from src.quarterly import intake as ib
 from src.quarterly import sentiment, store
 from src.quarterly.runner import latest_ended_quarter
-
-
-def _parse_quarter(text):
-    try:
-        p = parse_period_key(text.upper().replace(" ", ""))
-    except ValueError:
-        p = parse_period(text)
-    return p if p and p.is_quarter else None
 
 
 def _show(found: ib.Intake) -> None:
@@ -91,7 +85,7 @@ def main(argv=None) -> int:
             print(f"  {d / g}")
         return 0
 
-    target = _parse_quarter(args.quarter) if args.quarter else None
+    target = parse_quarter_input(args.quarter) if args.quarter else None
     if args.quarter and not target:
         ap.error(f"not a quarter: {args.quarter!r} (use e.g. FY2027Q2 or 'Q2 FY27')")
 

@@ -178,7 +178,13 @@ _CLAUDE_CURRENT = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5",
                    "claude-fable-5-2", "claude-fable-5-1"}
 
 
-def claude(prompt: str, *, max_tokens: int = 2048, model: Optional[str] = None,
+def _claude_messages(prompt: Union[str, Messages]) -> List[Dict[str, str]]:
+    if isinstance(prompt, str):
+        return [{"role": "user", "content": prompt}]
+    return [{"role": "user" if m["role"] == "user" else "assistant", "content": m["content"]} for m in prompt]
+
+
+def claude(prompt: Union[str, Messages], *, max_tokens: int = 2048, model: Optional[str] = None,
            retries: int = 3, cache: bool = False) -> str:
     """
     One Claude call; returns the concatenated text blocks.
@@ -191,13 +197,13 @@ def claude(prompt: str, *, max_tokens: int = 2048, model: Optional[str] = None,
     if not claude_available():
         raise LLMUnavailable("ANTHROPIC_API_KEY is not set or LLM calls are switched off")
     model = model or config.CLAUDE_MODEL
-    payload = {"prompt": prompt, "max_tokens": max_tokens}
+    msgs = _claude_messages(prompt)
+    payload = {"prompt": msgs, "max_tokens": max_tokens}
     if cache:
         hit = _cache_get(model, payload)
         if hit is not None:
             return hit
-    kwargs: Dict[str, Any] = dict(model=model, max_tokens=max(max_tokens, 16000),
-                                  messages=[{"role": "user", "content": prompt}])
+    kwargs: Dict[str, Any] = dict(model=model, max_tokens=max(max_tokens, 16000), messages=msgs)
     client = _claude()
     text = ""
     for attempt in range(retries):
@@ -236,6 +242,18 @@ def agent_call(prompt: str, *, max_tokens: int = 1200, cache: bool = True) -> st
                 raise
             print(f"  [Claude] {exc} — falling back to Gemini", flush=True)
     return gemini(prompt, agent=True, max_tokens=max_tokens, json_mode=True, cache=cache)
+
+
+def agent_chat(messages: Messages, *, max_tokens: int = 1024, label: str = "") -> str:
+    """Multi-turn chat: Claude when ANTHROPIC_API_KEY is set (Gemini on failure), otherwise Gemini."""
+    if claude_available():
+        try:
+            return claude(messages, max_tokens=max_tokens)
+        except Exception as exc:  # noqa: BLE001
+            if not gemini_enabled():
+                raise
+            print(f"  [Claude] {exc} — falling back to Gemini", flush=True)
+    return gemini(messages, agent=True, max_tokens=max_tokens, label=label)
 
 
 # ── JSON replies ──────────────────────────────────────────────────────────────
